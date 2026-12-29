@@ -1,4 +1,3 @@
-
 package com.nothing.meshlink
 
 import android.app.Activity
