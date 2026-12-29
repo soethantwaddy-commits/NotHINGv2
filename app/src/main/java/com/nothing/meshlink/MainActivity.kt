@@ -181,59 +181,7 @@ class MainActivity : Activity() {
 }
 
 
-        val listenButton = Button(this).apply {
-            text = "Listen"
-            setOnClickListener { startListening() }
-        }
-
-        val refreshButton = Button(this).apply {
-            text = "Find Paired Devices"
-            setOnClickListener { showDevices() }
-        }
-
-        deviceList = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-
-        messages = TextView(this).apply {
-            text = "Chat messages will appear here"
-            textSize = 16f
-            setTextColor(Color.BLACK)
-            setPadding(8, 16, 8, 16)
-        }
-
-        input = EditText(this).apply {
-            hint = "Type a message"
-            textSize = 16f
-        }
-
-        val sendButton = Button(this).apply {
-            text = "Send Message"
-            setOnClickListener { sendMessage() }
-        }
-
-        root.addView(title)
-        root.addView(status)
-        root.addView(listenButton)
-        root.addView(refreshButton)
-        root.addView(deviceList)
-
-        val scroll = ScrollView(this)
-        scroll.addView(messages)
-        root.addView(
-            scroll,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            )
-        )
-
-        root.addView(input)
-        root.addView(sendButton)
-
-        setContentView(root)
-    }
+        
 
     private fun showDevices() {
         if (!hasPermission()) return
