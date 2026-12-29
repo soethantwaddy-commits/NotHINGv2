@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.*
+import android.widget.FrameLayout
 import android.graphics.Color
 import java.io.IOException
 import java.util.UUID
@@ -191,95 +192,52 @@ class MainActivity : Activity() {
         root.addView(
             logo,
             LinearLayout.LayoutParams(size, size)
-        )
 
-        val title = TextView(this).apply {
-            text = "NotHING MeshLink"
-            textSize = 25f
-            setTextColor(Color.BLACK)
-            gravity = Gravity.CENTER
-            setPadding(0, 12, 0, 24)
-        }
-
-        root.addView(title)
-
-        root.addView(
-            makeButton("Bluetooth & Chat") {
-                showBluetoothUI()
-                checkPermissions()
-            },
-            buttonParams()
-        )
-
-        root.addView(
-            makeButton("Wi-Fi Direct") {
-                showComingSoon("Wi-Fi Direct")
-            },
-            buttonParams()
-        )
-
-        root.addView(
-            makeButton("Mesh Network") {
-                showComingSoon("Mesh Network")
-            },
-            buttonParams()
-        )
-
-        root.addView(
-            makeButton("Settings") {
-                showSettings()
-            },
-            buttonParams()
-        )
-
-        val footer = TextView(this).apply {
-            text = "JUST NotHING"
-            textSize = 14f
-            setTextColor(Color.GRAY)
-            gravity = Gravity.CENTER
-            setPadding(0, 30, 0, 0)
-        }
-
-        root.addView(footer)
-
-        setContentView(root)
+private fun showWelcome() {
+    val root = FrameLayout(this).apply {
+        setBackgroundColor(Color.WHITE)
     }
 
-    private fun buttonParams(): LinearLayout.LayoutParams {
-        return LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            60
-        ).apply {
-            bottomMargin = 12
-        }
+    val picture = ImageView(this).apply {
+        setImageResource(R.drawable.welcome_community)
+        scaleType = ImageView.ScaleType.FIT_XY
+        contentDescription = "NotHING MeshLink Welcome"
     }
 
-    private fun showComingSoon(feature: String) {
-        val root = makeRoot()
+    root.addView(
+        picture,
+        FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        )
+    )
 
-        val title = TextView(this).apply {
-            text = feature
-            textSize = 25f
-            setTextColor(Color.BLACK)
-        }
-
-        root.addView(title)
-
-        val message = TextView(this).apply {
-            text = "Coming Soon"
-            textSize = 20f
-            setTextColor(Color.DKGRAY)
-            setPadding(0, 30, 0, 30)
-        }
-
-        root.addView(message)
-
-        root.addView(makeButton("Back to Main Menu") {
+    // Real clickable button placed over the image button
+    val start = Button(this).apply {
+        text = ""
+        contentDescription = "Get Started"
+        setBackgroundColor(Color.TRANSPARENT)
+        setOnClickListener {
             showMainMenu()
-        })
-
-        setContentView(root)
+        }
     }
+
+    root.addView(start)
+
+    root.post {
+        val params = FrameLayout.LayoutParams(
+            (root.width * 0.64f).toInt(),
+            (root.height * 0.095f).toInt()
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            topMargin = (root.height * 0.785f).toInt()
+        }
+
+        start.layoutParams = params
+    }
+
+    setContentView(root)
+}
 
     private fun showSettings() {
         val root = makeRoot()
