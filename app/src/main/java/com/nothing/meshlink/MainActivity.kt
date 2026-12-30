@@ -399,7 +399,15 @@ class MainActivity : AppCompatActivity() {
     }
     fun sendImage(uri: Uri) { val b64 = ImageHelper.toBase64(this, uri) ?: return; val p = "IMG|$b64"; sendRaw(p); addImgBubble(ImageHelper.toBitmap(b64), true, true, p) }
     fun sendRaw(payload: String) {
-        val packet = MeshHelper.wrap(payload, 4, localNodeId, "ALL")
+        val securePayload = if (MessageCrypto.isEnabled(this) &&
+            (payload.startsWith("MSG|") || payload.startsWith("IMG|"))) {
+            MessageCrypto.encrypt(this, payload) ?: run {
+                status?.post { status?.text = "Encryption failed • message not sent" }
+                return
+            }
+        } else payload
+
+        val packet = MeshHelper.wrap(securePayload, 4, localNodeId, "ALL")
         val parsed = MeshHelper.parse(packet)
         if (parsed != null) {
             MeshHelper.fresh(parsed[1])
@@ -466,9 +474,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun handlePayload(body: String, isMe: Boolean) {
+        val decoded = if (body.startsWith("ENC1|")) {
+            MessageCrypto.decrypt(this, body) ?: run {
+                addBubble("🔒 Encrypted message • configure the same shared key in Settings", false, true)
+                return
+            }
+        } else body
         when {
-            body.startsWith("MSG|") -> addBubble(body.removePrefix("MSG|"), isMe, !isMe)
-            body.startsWith("IMG|") -> addImgBubble(ImageHelper.toBitmap(body.removePrefix("IMG|")), isMe, !isMe, body)
+            decoded.startsWith("MSG|") -> addBubble(decoded.removePrefix("MSG|"), isMe, !isMe)
+            decoded.startsWith("IMG|") -> addImgBubble(
+                ImageHelper.toBitmap(decoded.removePrefix("IMG|")), isMe, !isMe, decoded
+            )
         }
     }
 
@@ -631,6 +647,55 @@ class MainActivity : AppCompatActivity() {
 
     fun showMesh() { currentScreen = "mesh"; val r = root(this); r.addView(text(this, "Mesh", 24f, ThemeHelper.mint)); r.addView(text(this, "2-Hop Relay | TTL=2\nLoop Guard: ON", 15f, ThemeHelper.gray)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46)); setScreen(r) }
     fun showContacts() { currentScreen = "contacts"; val r = root(this); r.addView(text(this, "Contacts", 24f, ThemeHelper.mint)); val saved = prefs.getStringSet("contacts", emptySet())?.toList() ?: emptyList(); r.addView(text(this, if (saved.isEmpty()) "No contacts" else saved.joinToString("\n• ", prefix = "• "), 15f)); r.addView(btn(this, "Add") { val e = EditText(this); e.setTextColor(Color.WHITE); AlertDialog.Builder(this).setTitle("Add").setView(e).setPositiveButton("OK") { _, _ -> val s = prefs.getStringSet("contacts", emptySet())?.toMutableSet() ?: mutableSetOf(); s.add(e.text.toString()); prefs.edit().putStringSet("contacts", s).apply(); showContacts() }.show() }, params(this, 44)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44)); setScreen(r) }
-    fun showSettings() { currentScreen = "settings"; val r = root(this); r.addView(text(this, "Settings", 24f, ThemeHelper.mint)); r.addView(btn(this, "English") { setLang("en-US") }, params(this, 46)); r.addView(btn(this, "မြန်မာ") { setLang("my") }, params(this, 46)); r.addView(btn(this, "Sound: ${if (sound.enabled) "ON" else "OFF"}") { sound.enabled = !sound.enabled; prefs.edit().putBoolean("sound_enabled", sound.enabled).apply(); showSettings() }, params(this, 46)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46)); setScreen(r) }
+    fun showSettings() {
+        currentScreen = "settings"
+        val root = root(this)
+        root.addView(text(this, "Settings", 24f, ThemeHelper.mint))
+        root.addView(text(this, "Language", 13f, ThemeHelper.gray))
+        root.addView(btn(this, "English") { setLang("en-US") }, params(this, 46))
+        root.addView(btn(this, "မြန်မာ") { setLang("my") }, params(this, 46))
+        root.addView(btn(this, "Sound: ${if (sound.enabled) "ON" else "OFF"}") {
+            sound.enabled = !sound.enabled
+            prefs.edit().putBoolean("sound_enabled", sound.enabled).apply()
+            showSettings()
+        }, params(this, 46))
+        root.addView(text(this, "Privacy & Security", 13f, ThemeHelper.gray).apply {
+            setPadding(0, dp(this@MainActivity, 12), 0, dp(this@MainActivity, 4))
+        })
+        root.addView(btn(this, if (MessageCrypto.isEnabled(this))
+            "Shared-key encryption: ON • Change key" else "Set shared chat encryption key") {
+            val keyInput = EditText(this).apply {
+                hint = "At least 12 characters"
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                    android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                setTextColor(Color.WHITE)
+                setHintTextColor(ThemeHelper.gray)
+            }
+            AlertDialog.Builder(this)
+                .setTitle("Shared chat encryption")
+                .setMessage("Set the same strong key on every device in this chat before sending encrypted messages. Anyone without the key cannot read them.")
+                .setView(keyInput)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save key") { _, _ ->
+                    val saved = MessageCrypto.setSharedKey(this, keyInput.text.toString())
+                    Toast.makeText(this,
+                        if (saved) "Shared-key encryption enabled" else "Use at least 12 characters",
+                        Toast.LENGTH_LONG).show()
+                    showSettings()
+                }.show()
+        }, params(this, 52))
+        if (MessageCrypto.isEnabled(this)) {
+            root.addView(btn(this, "Disable shared-key encryption") {
+                AlertDialog.Builder(this).setMessage("Turn off encrypted messaging on this device?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Disable") { _, _ ->
+                        MessageCrypto.clearSharedKey(this)
+                        showSettings()
+                    }.show()
+            }, params(this, 46))
+        }
+        root.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46))
+        setScreen(root)
+    }
     fun showAbout() { currentScreen = "about"; val r = root(this); r.addView(text(this, "About", 24f, ThemeHelper.mint)); r.addView(text(this, getString(R.string.about_desc) + "\n\n© 2026 JUST NotHING", 15f, ThemeHelper.gray)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46)); setScreen(r) }
 }
