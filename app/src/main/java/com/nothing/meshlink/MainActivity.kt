@@ -306,7 +306,7 @@ class MainActivity : AppCompatActivity() {
                 }.show()
         }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 42), 1f).apply { marginStart = dp(this@MainActivity, 3) })
         r.addView(aRow); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 42))
-        setScreen(r); checkPerms(false)
+        setScreen(r); checkPerms(false); flushPendingReadReceipts()
     }
 
     fun showDevices() { deviceList?.removeAllViews(); try { adapter?.bondedDevices?.forEach { d -> deviceList?.addView(btn(this, d.name ?: d.address) { connectDev(d) }, params(this, 40)) } } catch (_: Exception) {} }
@@ -429,6 +429,14 @@ class MainActivity : AppCompatActivity() {
         sendPacket(packet)
     }
 
+    fun flushPendingReadReceipts() {
+        if (btPeers.isEmpty() && (wifiSocket?.peerCount() ?: 0) == 0) return
+        MeshReceipts.unread(this).forEach { (messageId, senderId) ->
+            sendControl("READ|$messageId", senderId)
+            MeshReceipts.markRead(this, messageId)
+        }
+    }
+
     fun flushOutbox() {
         if (btPeers.isEmpty() && (wifiSocket?.peerCount() ?: 0) == 0) return
         val pending = MeshOutbox.pending(this)
@@ -436,6 +444,7 @@ class MainActivity : AppCompatActivity() {
         if (pending.isNotEmpty()) {
             runOnUiThread { status?.text = "Sending ${pending.size} queued message(s)…" }
         }
+        flushPendingReadReceipts()
     }
 
     private fun acknowledgePacket(packet: Array<String>) {
@@ -462,12 +471,22 @@ class MainActivity : AppCompatActivity() {
 
         val isForThisNode = packet[4] == "ALL" || packet[4] == localNodeId
         if (isForThisNode) {
-            if (packet[5].startsWith("ACK|")) {
-                MeshOutbox.acknowledge(this, packet[5].removePrefix("ACK|"))
-                status?.text = "Message delivered • ${MeshOutbox.pending(this).size} pending"
-            } else {
-                acknowledgePacket(packet)
-                handlePayload(packet[5], false)
+            when {
+                packet[5].startsWith("ACK|") -> {
+                    MeshOutbox.acknowledge(this, packet[5].removePrefix("ACK|"))
+                    status?.text = "Message delivered • ${MeshOutbox.pending(this).size} pending"
+                }
+                packet[5].startsWith("READ|") -> {
+                    status?.text = "Message read by peer"
+                }
+                packet[5].startsWith("MSG|") || packet[5].startsWith("IMG|") ||
+                    packet[5].startsWith("ENC1|") -> {
+                    MeshReceipts.recordIncoming(this, packet[1], packet[3])
+                    acknowledgePacket(packet)
+                    handlePayload(packet[5], false)
+                    if (currentScreen == "chat") flushPendingReadReceipts()
+                }
+                else -> handlePayload(packet[5], false)
             }
         }
 
