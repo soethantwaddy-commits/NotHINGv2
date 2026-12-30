@@ -787,10 +787,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
         fun refresh() {
-            details.text = "Node ID: ${localNodeId.take(8)}…\\n" +
-                "Bluetooth peers: ${btPeers.size}\\n" +
-                "Wi-Fi peers: ${wifiSocket?.peerCount() ?: 0}\\n" +
-                "Pending messages: ${MeshOutbox.pending(this).size}\\n" +
+            details.text = "Node ID: ${localNodeId.take(8)}…\n" +
+                "Bluetooth peers: ${btPeers.size}\n" +
+                "Wi-Fi peers: ${wifiSocket?.peerCount() ?: 0}\n" +
+                "Pending messages: ${MeshOutbox.pending(this).size}\n" +
                 "Shared-key encryption: ${if (MessageCrypto.isEnabled(this)) "ON" else "OFF"}"
         }
         refresh()
