@@ -105,15 +105,35 @@ object ImageHelper {
 }
 
 object MeshHelper {
-    private val seen = mutableSetOf<String>()
-    fun wrap(body: String, ttl: Int = 2) = "MESH|${UUID.randomUUID().toString().take(8)}|$ttl|me|ALL|$body"
+    // A bounded replay cache prevents duplicate delivery across Bluetooth and Wi-Fi.
+    private val seen = LinkedHashSet<String>()
+
+    fun wrap(body: String, ttl: Int = 2): String =
+        "MESH|${UUID.randomUUID()}|$ttl|me|ALL|$body"
+
     fun parse(raw: String): Array<String>? {
         val p = raw.split("|", limit = 6)
         return if (p.size == 6 && p[0] == "MESH") p.toTypedArray() else null
     }
+
+    @Synchronized
     fun fresh(id: String): Boolean {
-        if (seen.contains(id)) return false
-        seen.add(id); if (seen.size > 200) seen.clear(); return true
+        if (!seen.add(id)) return false
+        while (seen.size > 512) {
+            val oldest = seen.iterator()
+            if (oldest.hasNext()) {
+                oldest.next()
+                oldest.remove()
+            }
+        }
+        return true
+    }
+
+    // Preserve the original ID and payload while decrementing the hop limit.
+    fun forward(packet: Array<String>): String? {
+        val ttl = packet[2].toIntOrNull() ?: return null
+        if (ttl <= 1) return null
+        return packet.toMutableList().also { it[2] = (ttl - 1).toString() }.joinToString("|")
     }
 }
 
