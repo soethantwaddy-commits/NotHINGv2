@@ -155,15 +155,26 @@ class MainActivity : AppCompatActivity() {
                 cornerRadius = dp(this@MainActivity, 14).toFloat()
                 setStroke(dp(this@MainActivity, 1), Color.argb(90, 0, 230, 190))
             }
-            setOnClickListener { sound.click(); item.third.invoke() }
+            isClickable = true
+            isFocusable = true
+            descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         }
+        val activate: (View) -> Unit = {
+            sound.click()
+            item.third.invoke()
+        }
+        card.setOnClickListener(activate)
         card.addView(ImageView(this).apply {
             setImageResource(item.second)
             setColorFilter(ThemeHelper.mint)
+            isClickable = false
+            isFocusable = false
         }, LinearLayout.LayoutParams(dp(this, 26), dp(this, 26)))
         card.addView(text(this, item.first, 10f).apply {
             setPadding(0, dp(this@MainActivity, 4), 0, 0)
             maxLines = 2
+            isClickable = false
+            isFocusable = false
         })
         row?.addView(card, LinearLayout.LayoutParams(0, cardH, 1f).apply {
             marginEnd = if (idx % 4 == 3) 0 else dp(this@MainActivity, 6)
