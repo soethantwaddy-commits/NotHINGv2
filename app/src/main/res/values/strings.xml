@@ -24,7 +24,7 @@
 
     <string name="coming_soon">COMING SOON</string>
     <string name="back_menu">BACK TO MAIN MENU</string>
-    <string name="bt_title">BLUETOotH &AMP; CHAT</string>
+    <string name="bt_title">BLUETOotH &amp; CHAT</string>
     <string name="bt_status_default">BLUETOotH Not CONNECTED</string>
     <string name="bt_listen">LISTEN</string>
     <string name="bt_find">FIND PAIRED DEVICES</string>
