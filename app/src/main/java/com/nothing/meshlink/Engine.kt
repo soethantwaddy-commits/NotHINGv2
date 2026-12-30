@@ -87,6 +87,7 @@ class SoundManager(private val ctx: Context) {
     fun click() { if (enabled) play(cId) }
     fun send() { if (enabled) play(sId) }
     fun recv() { if (enabled) play(rId) }
+    fun release() { try { pool.release() } catch (_: Exception) {} }
     private fun play(id: Int) {
         if (id != 0) pool.play(id, 1f, 1f, 1, 0, 1f) else try {
             RingtoneManager.getRingtone(ctx, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))?.play()
