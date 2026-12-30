@@ -65,6 +65,7 @@ class MainActivity : Activity() {
     // ================= FULL SCREEN =================
 
     private fun hideSystemUI() {
+    try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.insetsController?.let {
                 it.hide(WindowInsets.Type.systemBars())
@@ -79,6 +80,9 @@ class MainActivity : Activity() {
                     or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                     or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
         }
+    } catch (e: Exception) {
+        // Full screen မရလည်း app crash မဖြစ်စေရ
+    }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
