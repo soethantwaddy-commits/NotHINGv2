@@ -754,6 +754,7 @@ class MainActivity : Activity() {
         }
     }
 
+    
     // RECEIVE MESSAGE
 
     private fun receiveMessages(
@@ -776,7 +777,7 @@ class MainActivity : Activity() {
                     status.text = "Connection closed"
                 }
 
-            
+            } catch (e: IOException) {
                 runOnUiThread {
                     status.text = "Receive failed"
                 }
@@ -784,6 +785,7 @@ class MainActivity : Activity() {
         }
     }
 
+    
     // CLOSE CONNECTION
 
     override fun onDestroy() {
@@ -796,5 +798,3 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 }
-
-                 
