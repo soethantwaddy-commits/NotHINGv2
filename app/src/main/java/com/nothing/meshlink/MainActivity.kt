@@ -696,8 +696,8 @@ class MainActivity : AppCompatActivity() {
             history.add(Pair(me, payload))
             while (history.size > 60) history.removeAt(0)
             ChatStorage.save(this, history)
-            sound.send()
-        } else sound.recv()
+            if (me) sound.send() else sound.recv()
+        }
         msgScroll?.post { msgScroll?.fullScroll(View.FOCUS_DOWN) }
     }
 
