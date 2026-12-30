@@ -579,6 +579,7 @@ class FileTransferManager(
     }
 
     private fun displayName(uri: Uri): String {
+        if (uri.scheme == "file") return uri.path?.let { File(it).name } ?: "shared_file"
         var result = ""
         var cursor: Cursor? = null
         try {
@@ -593,6 +594,7 @@ class FileTransferManager(
     }
 
     private fun fileSize(uri: Uri): Long {
+        if (uri.scheme == "file") return uri.path?.let { File(it).length() } ?: -1L
         return try {
             ctx.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
                 ?: -1L
