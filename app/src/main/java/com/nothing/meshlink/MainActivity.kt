@@ -67,8 +67,17 @@ class MainActivity : AppCompatActivity() {
 
     fun hideSys() {
         try {
-            if (Build.VERSION.SDK_INT >= 30) window.insetsController?.let {
-                it.hide(WindowInsets.Type.systemBars()); it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (Build.VERSION.SDK_INT >= 30) {
+                window.insetsController?.let {
+                    it.hide(WindowInsets.Type.systemBars())
+                    it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
             }
         } catch (_: Exception) {}
     }
@@ -96,20 +105,98 @@ class MainActivity : AppCompatActivity() {
     fun showWelcome() {
         currentScreen = "welcome"
         val r = FrameLayout(this).apply { setBackgroundColor(ThemeHelper.dark) }
-        val c = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(this@MainActivity, 24), dp(this@MainActivity, 24), dp(this@MainActivity, 24), dp(this@MainActivity, 20)) }
-        c.addView(ImageView(this).apply { setImageResource(R.drawable.meshlink_logo) }, LinearLayout.LayoutParams(dp(this, 120), dp(this, 120)))
-        c.addView(text(this, getString(R.string.app_brand), 30f, ThemeHelper.mint).apply { typeface = Typeface.DEFAULT_BOLD })
-        c.addView(text(this, getString(R.string.welcome_subtitle), 15f, ThemeHelper.gray))
-        c.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
-        c.addView(text(this, getString(R.string.welcome_stay), 19f))
-        val b = Button(this).apply {
-            text = getString(R.string.get_started); textSize = 18f; isAllCaps = false; setTextColor(ThemeHelper.dark)
-            background = GradientDrawable().apply { setColor(ThemeHelper.mint); cornerRadius = dp(this@MainActivity, 18).toFloat() }
-            setOnClickListener { sound.click(); showMainMenu() }
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(this@MainActivity, 20), dp(this@MainActivity, 12), dp(this@MainActivity, 20), dp(this@MainActivity, 12))
         }
-        c.addView(b, LinearLayout.LayoutParams(-1, dp(this, 56)).apply { topMargin = dp(this@MainActivity, 18) })
-        c.addView(text(this, getString(R.string.just_nothing), 13f, ThemeHelper.mint).apply { setPadding(0, dp(this@MainActivity, 20), 0, 0) })
+        val artwork = ImageView(this).apply {
+            setImageResource(R.drawable.welcome_community); scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        c.addView(artwork, LinearLayout.LayoutParams(-1, 0, 1f))
+        artwork.alpha = 0.9f
+        artwork.animate().alpha(1f).setDuration(900L).start()
+        c.addView(text(this, getString(R.string.welcome_title), 27f, ThemeHelper.mint).apply { typeface = Typeface.DEFAULT_BOLD })
+        c.addView(text(this, getString(R.string.welcome_subtitle), 14f, ThemeHelper.gray))
+        c.addView(text(this, getString(R.string.welcome_stay), 16f))
+        val agreement = CheckBox(this).apply {
+            text = "I AGREE TO ALL TERMS & PRIVACY POLICIES"; textSize = 12f
+            setTextColor(Color.WHITE)
+            buttonTintList = android.content.res.ColorStateList.valueOf(ThemeHelper.mint)
+            isChecked = prefs.getString("accepted_policy_version", "") == "1"
+        }
+        c.addView(btn(this, "READ ALL POLICIES") { showPolicyDialog() }, LinearLayout.LayoutParams(-1, dp(this, 42)))
+        c.addView(agreement, LinearLayout.LayoutParams(-1, -2))
+        val start = Button(this).apply {
+            text = getString(R.string.get_started); textSize = 17f; isAllCaps = false
+            setTextColor(ThemeHelper.dark)
+            background = GradientDrawable().apply { setColor(ThemeHelper.mint); cornerRadius = dp(this@MainActivity, 18).toFloat() }
+            isEnabled = agreement.isChecked; alpha = if (isEnabled) 1f else 0.48f
+            agreement.setOnCheckedChangeListener { _, checked -> isEnabled = checked; alpha = if (checked) 1f else 0.48f }
+            setOnClickListener {
+                if (!agreement.isChecked) return@setOnClickListener
+                prefs.edit().putString("accepted_policy_version", "1").apply()
+                sound.click(); showHomeDashboard()
+            }
+        }
+        c.addView(start, LinearLayout.LayoutParams(-1, dp(this, 52)).apply { topMargin = dp(this@MainActivity, 6) })
+        c.addView(text(this, getString(R.string.just_nothing), 12f, ThemeHelper.mint))
         r.addView(c, FrameLayout.LayoutParams(-1, -1)); setScreen(r)
+    }
+
+    private fun showPolicyDialog() {
+        val policy = """
+TERMS & CONDITIONS
+
+1. Use the app respectfully and lawfully. Do not use it to harass, threaten, impersonate, or distribute unlawful content.
+2. You are responsible for the messages and files you choose to send.
+3. Nearby communication depends on device compatibility, permissions, radio conditions, and physical range. Delivery is not guaranteed.
+4. Features may change as the project develops.
+
+PRIVACY POLICY
+
+1. The current local chat and buddy features do not require an account.
+2. Buddy names and chat history are stored in this app's private local preferences on this device.
+3. Bluetooth and nearby-device permissions support discovery and nearby communication. Wi-Fi Direct permissions support nearby Wi-Fi connections.
+4. Messages are transmitted to connected devices. End-to-end encryption is not currently promised; do not send information you would not want the recipient to see.
+5. This version does not provide cloud sync or in-app backup/restore. Uninstalling or clearing app data may remove local information.
+6. No third-party analytics or advertising SDK is configured in this project version.
+7. Saved buddies and local chat history can be removed using the available in-app controls.
+
+IMPORTANT
+This policy describes the current implementation and is not a legal guarantee. Review it before accepting. A future policy revision may require renewed agreement.
+        """.trimIndent()
+        val body = TextView(this).apply {
+            text = policy; textSize = 13f; setTextColor(Color.WHITE)
+            setLineSpacing(dp(this@MainActivity, 3).toFloat(), 1.05f)
+            setPadding(dp(this@MainActivity, 16), dp(this@MainActivity, 12), dp(this@MainActivity, 16), dp(this@MainActivity, 12))
+        }
+        AlertDialog.Builder(this).setTitle("TERMS & PRIVACY")
+            .setView(ScrollView(this).apply { addView(body) })
+            .setPositiveButton("CLOSE", null).show()
+    }
+
+    fun showHomeDashboard() {
+        currentScreen = "home"
+        val r = root(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(this@MainActivity, 16), dp(this@MainActivity, 14), dp(this@MainActivity, 16), dp(this@MainActivity, 14))
+        }
+        content.addView(ImageView(this).apply { setImageResource(R.drawable.meshlink_logo); scaleType = ImageView.ScaleType.FIT_CENTER },
+            LinearLayout.LayoutParams(dp(this, 96), dp(this, 96)))
+        content.addView(text(this, "NotHING MeshLink", 23f, ThemeHelper.mint).apply { typeface = Typeface.DEFAULT_BOLD })
+        content.addView(text(this, "STAY CONNECTED. ANYWHERE.", 11f, ThemeHelper.gray))
+        val count = prefs.getStringSet("contacts", emptySet())?.size ?: 0
+        val connected = btSocket?.isConnected == true
+        content.addView(text(this, if (connected) "BLUETOOTH CONNECTED" else "NOT CONNECTED", 13f,
+            if (connected) ThemeHelper.mint else ThemeHelper.gray))
+        content.addView(text(this, "BUDDIES  " + count + "     SAVED MESSAGES  " + history.size, 13f, Color.WHITE))
+        content.addView(btn(this, "OPEN CHAT") { showChat() }, params(this, 48))
+        content.addView(btn(this, "MANAGE BUDDIES") { showContacts() }, params(this, 48))
+        content.addView(btn(this, "NEARBY RADAR") { showRadar() }, params(this, 48))
+        content.addView(btn(this, "MAIN MENU") { showMainMenu() }, params(this, 48))
+        r.addView(ScrollView(this).apply { isFillViewport = true; addView(content) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        setScreen(r)
     }
 
     fun showMainMenu() {
@@ -132,7 +219,7 @@ class MainActivity : AppCompatActivity() {
     c.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
 
     val items = listOf(
-        Triple("Home", R.drawable.ic_nav_home) { showMainMenu() },
+        Triple("Home", R.drawable.ic_nav_home) { showHomeDashboard() },
         Triple(getString(R.string.menu_chat), R.drawable.ic_nav_chat) { showChat() },
         Triple("Radar", R.drawable.ic_nav_radar) { showRadar() },
         Triple(getString(R.string.menu_settings), R.drawable.ic_nav_settings) { showSettings() },
@@ -341,7 +428,62 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun showMesh() { currentScreen = "mesh"; val r = root(this); r.addView(text(this, "Mesh", 24f, ThemeHelper.mint)); r.addView(text(this, "2-Hop Relay | TTL=2\nLoop Guard: ON", 15f, ThemeHelper.gray)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46)); setScreen(r) }
-    fun showContacts() { currentScreen = "contacts"; val r = root(this); r.addView(text(this, "Contacts", 24f, ThemeHelper.mint)); val saved = prefs.getStringSet("contacts", emptySet())?.toList() ?: emptyList(); r.addView(text(this, if (saved.isEmpty()) "No contacts" else saved.joinToString("\n• ", prefix = "• "), 15f)); r.addView(btn(this, "Add") { val e = EditText(this); e.setTextColor(Color.WHITE); AlertDialog.Builder(this).setTitle("Add").setView(e).setPositiveButton("OK") { _, _ -> val s = prefs.getStringSet("contacts", emptySet())?.toMutableSet() ?: mutableSetOf(); s.add(e.text.toString()); prefs.edit().putStringSet("contacts", s).apply(); showContacts() }.show() }, params(this, 44)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44)); setScreen(r) }
+    fun showContacts() {
+        currentScreen = "contacts"
+        val r = root(this)
+        r.addView(text(this, getString(R.string.contacts_title), 23f, ThemeHelper.mint).apply { typeface = Typeface.DEFAULT_BOLD })
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        r.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        fun refresh() {
+            list.removeAllViews()
+            val names = prefs.getStringSet("contacts", emptySet())?.toMutableSet() ?: mutableSetOf()
+            if (names.isEmpty()) list.addView(text(this, getString(R.string.contacts_empty), 14f, ThemeHelper.gray))
+            names.sorted().forEach { name ->
+                val item = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(this@MainActivity, 8), dp(this@MainActivity, 6), dp(this@MainActivity, 8), dp(this@MainActivity, 6))
+                    background = GradientDrawable().apply { setColor(ThemeHelper.panel); cornerRadius = dp(this@MainActivity, 12).toFloat() }
+                }
+                item.addView(text(this, name, 14f, Color.WHITE).apply { gravity = Gravity.CENTER_VERTICAL },
+                    LinearLayout.LayoutParams(0, dp(this, 44), 1f))
+                item.addView(btn(this, "EDIT") {
+                    val edit = EditText(this).apply { setTextColor(Color.WHITE); setText(name) }
+                    AlertDialog.Builder(this).setTitle("EDIT BUDDY").setView(edit)
+                        .setPositiveButton("SAVE") { _, _ ->
+                            val updated = edit.text.toString().trim()
+                            if (updated.isNotEmpty()) {
+                                val latest = prefs.getStringSet("contacts", emptySet())?.toMutableSet() ?: mutableSetOf()
+                                latest.remove(name); latest.add(updated)
+                                prefs.edit().putStringSet("contacts", latest).apply(); refresh()
+                            }
+                        }.setNegativeButton("CANCEL", null).show()
+                }, LinearLayout.LayoutParams(dp(this, 72), dp(this, 40)).apply { marginEnd = dp(this@MainActivity, 4) })
+                item.addView(btn(this, "DELETE") {
+                    AlertDialog.Builder(this).setTitle("DELETE BUDDY?")
+                        .setMessage("Remove " + name + " from your buddy list?")
+                        .setNegativeButton("CANCEL", null)
+                        .setPositiveButton("DELETE") { _, _ ->
+                            val latest = prefs.getStringSet("contacts", emptySet())?.toMutableSet() ?: mutableSetOf()
+                            latest.remove(name); prefs.edit().putStringSet("contacts", latest).apply(); refresh()
+                        }.show()
+                }, LinearLayout.LayoutParams(dp(this, 82), dp(this, 40)))
+                list.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(this@MainActivity, 6) })
+            }
+        }
+        r.addView(btn(this, "ADD BUDDY") {
+            val edit = EditText(this).apply { setTextColor(Color.WHITE); hint = "Buddy name" }
+            AlertDialog.Builder(this).setTitle("ADD BUDDY").setView(edit)
+                .setPositiveButton("SAVE") { _, _ ->
+                    val name = edit.text.toString().trim()
+                    if (name.isNotEmpty()) {
+                        val latest = prefs.getStringSet("contacts", emptySet())?.toMutableSet() ?: mutableSetOf()
+                        latest.add(name); prefs.edit().putStringSet("contacts", latest).apply(); refresh()
+                    }
+                }.setNegativeButton("CANCEL", null).show()
+        }, params(this, 46))
+        r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44))
+        refresh(); setScreen(r)
+    }
     fun showSettings() { currentScreen = "settings"; val r = root(this); r.addView(text(this, "Settings", 24f, ThemeHelper.mint)); r.addView(btn(this, "English") { setLang("en-US") }, params(this, 46)); r.addView(btn(this, "မြန်မာ") { setLang("my") }, params(this, 46)); r.addView(btn(this, "Sound: ${if (sound.enabled) "ON" else "OFF"}") { sound.enabled = !sound.enabled; prefs.edit().putBoolean("sound_enabled", sound.enabled).apply(); showSettings() }, params(this, 46)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46)); setScreen(r) }
     fun showAbout() {
         currentScreen = "about"
