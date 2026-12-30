@@ -402,9 +402,10 @@ class WifiSocketHelper(private val onLine: (String) -> Unit, private val onSt: (
         }
     }
 
-    fun send(line: String, waitForWrite: Boolean = false) {
-        try {
-            val task = sendExecutor.submit {
+    fun send(line: String, waitForWrite: Boolean = false): Boolean {
+        return try {
+            val task = sendExecutor.submit<Boolean> {
+                var sent = false
                 val bytes = (line + "\n").toByteArray(Charsets.UTF_8)
                 peers.toList().forEach { peer ->
                     try {
@@ -412,14 +413,16 @@ class WifiSocketHelper(private val onLine: (String) -> Unit, private val onSt: (
                             peer.getOutputStream().write(bytes)
                             peer.getOutputStream().flush()
                         }
+                        sent = true
                     } catch (_: Exception) {
                         peers.remove(peer)
                         try { peer.close() } catch (_: Exception) {}
                     }
                 }
+                sent
             }
-            if (waitForWrite) task.get()
-        } catch (_: Exception) {}
+            if (waitForWrite) task.get() else true
+        } catch (_: Exception) { false }
     }
 
     private fun readLoop(peer: Socket) = thread(name = "mesh-wifi-reader") {
