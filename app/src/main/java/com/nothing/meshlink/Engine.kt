@@ -159,6 +159,7 @@ class WifiSocketHelper(private val onLine: (String) -> Unit, private val onSt: (
         } catch (_: Exception) {}
         onSt("Wi-Fi closed")
     }
+    fun isConnected(): Boolean = socket?.isConnected == true && socket?.isClosed == false
     fun close() { try { socket?.close() } catch (_: Exception) {}; try { server?.close() } catch (_: Exception) {}; socket = null; server = null }
 }
 
