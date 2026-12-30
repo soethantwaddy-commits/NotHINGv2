@@ -96,6 +96,49 @@ object ChatStorage {
     fun clear(ctx: Context) { ctx.getSharedPreferences("nothing_prefs", 0).edit().remove(KEY).apply() }
 }
 
+object MeshOutbox {
+    private const val PREFS = "nothing_prefs"
+    private const val KEY = "mesh_pending_packets"
+    private const val LIMIT = 100
+
+    @Synchronized
+    fun enqueue(ctx: Context, packet: String) {
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val list = read(prefs.getString(KEY, null))
+        val id = MeshHelper.parse(packet)?.get(1) ?: return
+        if (list.none { MeshHelper.parse(it)?.get(1) == id }) list.add(packet)
+        while (list.size > LIMIT) list.removeAt(0)
+        prefs.edit().putString(KEY, JSONArray(list).toString()).apply()
+    }
+
+    @Synchronized
+    fun acknowledge(ctx: Context, messageId: String) {
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val list = read(prefs.getString(KEY, null))
+        list.removeAll { MeshHelper.parse(it)?.get(1) == messageId }
+        prefs.edit().putString(KEY, JSONArray(list).toString()).apply()
+    }
+
+    @Synchronized
+    fun pending(ctx: Context): List<String> {
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return read(prefs.getString(KEY, null))
+    }
+
+    private fun read(raw: String?): MutableList<String> {
+        val result = mutableListOf<String>()
+        if (raw.isNullOrBlank()) return result
+        return try {
+            val array = JSONArray(raw)
+            for (index in 0 until array.length()) {
+                val packet = array.optString(index)
+                if (MeshHelper.parse(packet) != null) result.add(packet)
+            }
+            result
+        } catch (_: Exception) { result }
+    }
+}
+
 object ImageHelper {
     fun toBase64(ctx: Context, uri: Uri, maxKb: Int = 100): String? = try {
         val bmp = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: return null
