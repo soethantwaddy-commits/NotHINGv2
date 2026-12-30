@@ -159,7 +159,7 @@ class MainActivity : AppCompatActivity() {
         else Toast.makeText(this, getString(R.string.permission_denied), Toast.LENGTH_SHORT).show()
     }
     fun exitDialog() {
-        AlertDialog.Builder(this).setTitle("Exit").setMessage("Exit app?").setPositiveButton("Yes") { _, _ -> finish() }.setNegativeButton("No", null).show()
+        AlertDialog.Builder(this).setTitle("EXIT").setMessage("Exit app?").setPositiveButton("YES") { _, _ -> finish() }.setNegativeButton("NO", null).show()
     }
 
     fun showWelcome() {
@@ -250,7 +250,7 @@ This policy describes the current implementation and is not a legal guarantee. R
         }
         content.addView(ImageView(this).apply { setImageResource(R.drawable.meshlink_logo); scaleType = ImageView.ScaleType.FIT_CENTER },
             LinearLayout.LayoutParams(dp(this, 96), dp(this, 96)))
-        content.addView(text(this, "NotHING MeshLink", 23f, ThemeHelper.mint).apply { typeface = Typeface.DEFAULT_BOLD })
+        content.addView(text(this, "NotHING MESHLINK", 23f, ThemeHelper.mint).apply { typeface = Typeface.DEFAULT_BOLD })
         content.addView(text(this, "STAY CONNECTED. ANYWHERE.", 11f, ThemeHelper.gray))
         val count = prefs.getStringSet("contacts", emptySet())?.size ?: 0
         val connected = btSocket?.isConnected == true
@@ -286,10 +286,10 @@ This policy describes the current implementation and is not a legal guarantee. R
     c.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
 
     val items = listOf(
-        Triple("Home", R.drawable.ic_nav_home) { showHomeDashboard() },
+        Triple("HOME", R.drawable.ic_nav_home) { showHomeDashboard() },
         Triple("MY PROFILE", R.drawable.ic_nav_contacts) { showProfile() },
         Triple(getString(R.string.menu_chat), R.drawable.ic_nav_chat) { showChat() },
-        Triple("Radar", R.drawable.ic_nav_radar) { showRadar() },
+        Triple("RADAR", R.drawable.ic_nav_radar) { showRadar() },
         Triple(getString(R.string.menu_settings), R.drawable.ic_nav_settings) { showSettings() },
         Triple(getString(R.string.menu_contacts), R.drawable.ic_nav_contacts) { showContacts() },
         Triple(getString(R.string.menu_wifi), R.drawable.ic_nav_wifi) { showWifi() },
@@ -371,8 +371,8 @@ This policy describes the current implementation and is not a legal guarantee. R
         val r = root(this); r.addView(text(this, getString(R.string.bt_title), 22f, ThemeHelper.mint).apply { typeface = Typeface.DEFAULT_BOLD })
         status = text(this, if (btSocket?.isConnected == true || wifiSocket?.isConnected() == true) "LINK READY" else "NOT CONNECTED", 13f, ThemeHelper.gray); r.addView(status)
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(btn(this, "Listen BT") { withFeaturePermission("bluetooth") { startListen() } }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 44), 1f).apply { rightMargin = dp(this@MainActivity, 4) })
-        row1.addView(btn(this, "Paired BT") { withFeaturePermission("bluetooth") { showDevices() } }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 44), 1f).apply { leftMargin = dp(this@MainActivity, 4) })
+        row1.addView(btn(this, "LISTEN BT") { withFeaturePermission("bluetooth") { startListen() } }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 44), 1f).apply { rightMargin = dp(this@MainActivity, 4) })
+        row1.addView(btn(this, "PAIRED BT") { withFeaturePermission("bluetooth") { showDevices() } }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 44), 1f).apply { leftMargin = dp(this@MainActivity, 4) })
         r.addView(row1)
         r.addView(btn(this, "RECONNECT LAST DEVICE") { withFeaturePermission("bluetooth") { reconnectLast() } }, params(this, 40))
         deviceList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; r.addView(deviceList)
@@ -395,10 +395,10 @@ This policy describes the current implementation and is not a legal guarantee. R
         }, LinearLayout.LayoutParams(dp(this, 48), dp(this, 44)))
         r.addView(inRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(this@MainActivity, 4) })
         val aRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        aRow.addView(btn(this, "📷 Image") { pickImg.launch("image/*") }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 42), 1f).apply { rightMargin = dp(this@MainActivity, 4) })
+        aRow.addView(btn(this, "📷 IMAGE") { pickImg.launch("image/*") }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 42), 1f).apply { rightMargin = dp(this@MainActivity, 4) })
         aRow.addView(btn(this, "CLEAR") {
             AlertDialog.Builder(this).setTitle("CLEAR CHAT HISTORY?")
-                .setMessage("Remove all saved messages from this device?")
+                .setMessage("REMOVE ALL SAVED MESSAGES FROM THIS DEVICE?")
                 .setNegativeButton("CANCEL", null)
                 .setPositiveButton("CLEAR") { _, _ ->
                     messages?.removeAllViews()
@@ -598,30 +598,30 @@ This policy describes the current implementation and is not a legal guarantee. R
 
     fun showRadar() {
         currentScreen = "radar"; val r = root(this); r.addView(text(this, "Radar Scan", 24f, ThemeHelper.mint))
-        radarStatus = text(this, "Tap Start", 13f, ThemeHelper.gray); r.addView(radarStatus)
+        radarStatus = text(this, "TAP START", 13f, ThemeHelper.gray); r.addView(radarStatus)
         radarList = LinearLayout(this); r.addView(ScrollView(this).apply { addView(radarList) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        r.addView(btn(this, "Start Scan") { withFeaturePermission("radar") { radar.start(adapter) } }, params(this, 44))
-        r.addView(btn(this, "Stop Scan") { radar.stop(adapter) }, params(this, 44))
+        r.addView(btn(this, "START SCAN") { withFeaturePermission("radar") { radar.start(adapter) } }, params(this, 44))
+        r.addView(btn(this, "STOP SCAN") { radar.stop(adapter) }, params(this, 44))
         r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44)); setScreen(r)
     }
     fun addRadar(n: String, a: String, t: String) { radarList?.addView(text(this, "$n ($t)\n$a", 12f)) }
 
     fun showWifi() {
         currentScreen = "wifi"; val r = root(this); r.addView(text(this, getString(R.string.wifi_title), 24f, ThemeHelper.mint))
-        val st = text(this, "Wi-Fi Direct", 13f, ThemeHelper.gray); r.addView(st)
+        val st = text(this, "WI-FI DIRECT", 13f, ThemeHelper.gray); r.addView(st)
         val list = LinearLayout(this); r.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        r.addView(btn(this, "Discover") {
+        r.addView(btn(this, "DISCOVER") {
             withFeaturePermission("wifi") {
                 wifiHelper.discover { m -> runOnUiThread { st.text = m } }
                 wifiHelper.peers { ps -> runOnUiThread { list.removeAllViews(); ps.forEach { p -> list.addView(btn(this, "${p.deviceName}") { wifiHelper.connect(p) { m -> runOnUiThread { st.text = m } } }, params(this, 40)) } } }
             }
         }, params(this, 44))
-        r.addView(btn(this, "Host Socket") { wifiSocket?.close(); wifiSocket = WifiSocketHelper({ onLine(it) }, { m -> runOnUiThread { st.text = m } }); wifiSocket?.host() }, params(this, 44))
-        r.addView(btn(this, "Client Socket") { wifiHelper.info { i -> val ip = i?.groupOwnerAddress?.hostAddress; runOnUiThread { if (ip != null) { wifiSocket?.close(); wifiSocket = WifiSocketHelper({ onLine(it) }, { m -> runOnUiThread { st.text = m } }); wifiSocket?.client(ip) } else st.text = "No IP" } } }, params(this, 44))
+        r.addView(btn(this, "HOST SOCKET") { wifiSocket?.close(); wifiSocket = WifiSocketHelper({ onLine(it) }, { m -> runOnUiThread { st.text = m } }); wifiSocket?.host() }, params(this, 44))
+        r.addView(btn(this, "CLIENT SOCKET") { wifiHelper.info { i -> val ip = i?.groupOwnerAddress?.hostAddress; runOnUiThread { if (ip != null) { wifiSocket?.close(); wifiSocket = WifiSocketHelper({ onLine(it) }, { m -> runOnUiThread { st.text = m } }); wifiSocket?.client(ip) } else st.text = "NO IP" } } }, params(this, 44))
         r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44)); setScreen(r)
     }
 
-    fun showMesh() { currentScreen = "mesh"; val r = root(this); r.addView(text(this, "Mesh", 24f, ThemeHelper.mint)); r.addView(text(this, "2-Hop Relay | TTL=2\nLoop Guard: ON", 15f, ThemeHelper.gray)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46)); setScreen(r) }
+    fun showMesh() { currentScreen = "mesh"; val r = root(this); r.addView(text(this, "MESH", 24f, ThemeHelper.mint)); r.addView(text(this, "2-Hop Relay | TTL=2\nLoop Guard: ON", 15f, ThemeHelper.gray)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46)); setScreen(r) }
     fun showContacts() {
         currentScreen = "contacts"
         val r = root(this)
@@ -665,7 +665,7 @@ This policy describes the current implementation and is not a legal guarantee. R
             }
         }
         r.addView(btn(this, "ADD BUDDY") {
-            val edit = EditText(this).apply { setTextColor(Color.WHITE); hint = "Buddy name" }
+            val edit = EditText(this).apply { setTextColor(Color.WHITE); hint = "BUDDY NAME" }
             AlertDialog.Builder(this).setTitle("ADD BUDDY").setView(edit)
                 .setPositiveButton("SAVE") { _, _ ->
                     val name = edit.text.toString().trim()
@@ -759,7 +759,7 @@ This policy describes the current implementation and is not a legal guarantee. R
         }
         prefs.edit().putStringSet("buddy_ids", ids).apply()
         val names = prefs.getStringSet("contacts", emptySet())?.toMutableSet() ?: mutableSetOf()
-        names.add("Buddy ${id.takeLast(4)}")
+        names.add("BUDDY ${id.takeLast(4)}")
         prefs.edit().putStringSet("contacts", names).apply()
         Toast.makeText(this, getString(R.string.profile_saved_id), Toast.LENGTH_LONG).show()
         if (currentScreen == "contacts") showContacts() else showProfile()
@@ -785,7 +785,7 @@ This policy describes the current implementation and is not a legal guarantee. R
         try {
             val payload = AppBackup.encode(this, history)
             contentResolver.openOutputStream(uri)?.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                ?: throw IllegalStateException("Unable to open backup destination")
+                ?: throw IllegalStateException("UNABLE TO OPEN BACKUP DESTINATION")
             Toast.makeText(this, "BACKUP EXPORTED", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
             Toast.makeText(this, "BACKUP FAILED: ${e.message ?: "UNKNOWN ERROR"}", Toast.LENGTH_LONG).show()
@@ -798,7 +798,7 @@ This policy describes the current implementation and is not a legal guarantee. R
                 val bytes = stream.readBytes()
                 if (bytes.size > 12 * 1024 * 1024) throw IllegalArgumentException("BACKUP FILE TOO LARGE")
                 String(bytes, Charsets.UTF_8)
-            } ?: throw IllegalStateException("Unable to read backup file")
+            } ?: throw IllegalStateException("UNABLE TO READ BACKUP FILE")
             val restored = AppBackup.decode(raw)
             if (restored == null) {
                 Toast.makeText(this, "INVALID OR UNSUPPORTED BACKUP", Toast.LENGTH_LONG).show()
@@ -806,7 +806,7 @@ This policy describes the current implementation and is not a legal guarantee. R
             }
             AlertDialog.Builder(this)
                 .setTitle("RESTORE BACKUP?")
-                .setMessage("This replaces the current buddy list and chat history with the selected backup.")
+                .setMessage("THIS REPLACES THE CURRENT BUDDY LIST AND CHAT HISTORY WITH THE SELECTED BACKUP.")
                 .setNegativeButton("CANCEL", null)
                 .setPositiveButton("RESTORE") { _, _ ->
                     prefs.edit().putStringSet("contacts", restored.buddies)
@@ -827,7 +827,7 @@ This policy describes the current implementation and is not a legal guarantee. R
         currentScreen = "data"
         val r = root(this)
         r.addView(text(this, "DATA MANAGEMENT", 23f, ThemeHelper.mint))
-        r.addView(text(this, "Export or restore your buddies, latest 60 chat messages, and sound preference. BACKUP JSON FILES ARE NOT ENCRYPTED — KEEP THEM PRIVATE.", 13f, ThemeHelper.gray))
+        r.addView(text(this, "EXPORT OR RESTORE YOUR BUDDIES, LATEST 60 CHAT MESSAGES, AND SOUND PREFERENCE. BACKUP JSON FILES ARE NOT ENCRYPTED — KEEP THEM PRIVATE.", 13f, ThemeHelper.gray))
         r.addView(btn(this, "BACK UP DATA") {
             backupLauncher.launch("NotHING-MeshLink-Backup.json")
         }, params(this, 48))
@@ -836,7 +836,7 @@ This policy describes the current implementation and is not a legal guarantee. R
         }, params(this, 48))
         r.addView(btn(this, "CLEAR CHAT HISTORY") {
             AlertDialog.Builder(this).setTitle("CLEAR CHAT HISTORY?")
-                .setMessage("This permanently removes saved chat messages from this device.")
+                .setMessage("THIS PERMANENTLY REMOVES SAVED CHAT MESSAGES FROM THIS DEVICE.")
                 .setNegativeButton("CANCEL", null)
                 .setPositiveButton("CLEAR") { _, _ ->
                     history.clear()
@@ -847,7 +847,7 @@ This policy describes the current implementation and is not a legal guarantee. R
         }, params(this, 48))
         r.addView(btn(this, "CLEAR ALL BUDDIES & CHAT") {
             AlertDialog.Builder(this).setTitle("CLEAR ALL LOCAL DATA?")
-                .setMessage("This removes all saved buddies and chat history from this device.")
+                .setMessage("THIS REMOVES ALL SAVED BUDDIES AND CHAT HISTORY FROM THIS DEVICE.")
                 .setNegativeButton("CANCEL", null)
                 .setPositiveButton("CLEAR ALL") { _, _ ->
                     prefs.edit().remove("contacts").apply()
