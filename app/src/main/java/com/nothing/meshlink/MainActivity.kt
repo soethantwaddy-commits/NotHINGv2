@@ -1,3 +1,4 @@
+
 package com.nothing.meshlink
 
 import android.Manifest
@@ -8,11 +9,16 @@ import android.bluetooth.BluetoothServerSocket
 import android.bluetooth.BluetoothSocket
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.widget.*
-import android.graphics.Color
 import java.io.IOException
 import java.util.UUID
 import kotlin.concurrent.thread
@@ -28,6 +34,10 @@ class MainActivity : Activity() {
         "fa87c0d0-afac-11de-8a39-0800200c9a66"
     )
 
+    private val mint = Color.rgb(0, 230, 190)
+    private val dark = Color.rgb(10, 15, 19)
+    private val panel = Color.rgb(22, 31, 36)
+
     private var socket: BluetoothSocket? = null
     private var serverSocket: BluetoothServerSocket? = null
 
@@ -40,7 +50,59 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        hideSystemUI()
         showWelcome()
+    }
+
+    // FULL SCREEN
+
+    private fun hideSystemUI() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.insetsController?.let {
+                it.hide(WindowInsets.Type.systemBars())
+                it.systemBarsBehavior =
+                    WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility =
+                (View.SYSTEM_UI_FLAG_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemUI()
+    }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
+    // DESIGN HELPERS
+
+    private fun makeRoot(): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(22), dp(20), dp(22), dp(20))
+            setBackgroundColor(dark)
+        }
+    }
+
+    private fun makeText(
+        value: String,
+        size: Float,
+        color: Int = Color.WHITE
+    ): TextView {
+        return TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            gravity = Gravity.CENTER
+        }
     }
 
     private fun makeButton(
@@ -49,25 +111,165 @@ class MainActivity : Activity() {
     ): Button {
         return Button(this).apply {
             text = textValue
-            textSize = 17f
+            textSize = 16f
             isAllCaps = false
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+
+            background = GradientDrawable().apply {
+                setColor(panel)
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), mint)
+            }
+
             setOnClickListener { action() }
         }
     }
 
-    private fun makeRoot(): LinearLayout {
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(24, 24, 24, 24)
-            setBackgroundColor(Color.WHITE)
+    private fun buttonParams(): LinearLayout.LayoutParams {
+        return LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            dp(58)
+        ).apply {
+            bottomMargin = dp(12)
         }
     }
 
+    private fun setScreen(view: View) {
+        setContentView(view)
+        hideSystemUI()
+    }
+
+    // WELCOME SCREEN
+
     private fun showWelcome() {
+        val root = FrameLayout(this)
+
+        val picture = ImageView(this).apply {
+            setImageResource(R.drawable.welcome_community)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            isClickable = false
+            isFocusable = false
+            contentDescription = "Welcome to NotHING Community"
+        }
+
+        root.addView(
+            picture,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        val overlay = View(this).apply {
+            setBackgroundColor(0x44000000)
+            isClickable = false
+        }
+
+        root.addView(
+            overlay,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(25), dp(24), dp(20))
+        }
+
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.meshlink_logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+
+        content.addView(
+            logo,
+            LinearLayout.LayoutParams(dp(80), dp(80))
+        )
+
+        val title = makeText("Welcome", 28f)
+        title.setTypeface(null, Typeface.BOLD)
+        content.addView(title)
+
+        val subtitle = makeText(
+            "Welcome to the NotHING Community",
+            16f
+        )
+
+        subtitle.setPadding(0, dp(8), 0, dp(8))
+        content.addView(subtitle)
+
+        content.addView(
+            View(this),
+            LinearLayout.LayoutParams(1, 0, 1f)
+        )
+
+        content.addView(
+            makeText("Let's Stay Connected", 19f)
+        )
+
+        val start = Button(this).apply {
+            text = "Get Started"
+            textSize = 18f
+            isAllCaps = false
+            setTextColor(dark)
+            typeface = Typeface.DEFAULT_BOLD
+
+            background = GradientDrawable().apply {
+                setColor(mint)
+                cornerRadius = dp(18).toFloat()
+            }
+
+            // Only Get Started opens Main Menu.
+            setOnClickListener {
+                showMainMenu()
+            }
+        }
+
+        content.addView(
+            start,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(58)
+            ).apply {
+                topMargin = dp(20)
+            }
+        )
+
+        val footer = makeText("JUST NotHING", 14f)
+        footer.setPadding(0, dp(22), 0, dp(8))
+        content.addView(footer)
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            addView(content)
+        }
+
+        root.addView(
+            scroll,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        setScreen(root)
+    }
+
+    // MAIN MENU
+
+    private fun showMainMenu() {
         val root = makeRoot()
 
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+        }
+
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -78,97 +280,75 @@ class MainActivity : Activity() {
             scaleType = ImageView.ScaleType.FIT_CENTER
         }
 
-        val logoSize =
-            (95 * resources.displayMetrics.density).toInt()
-
         content.addView(
             logo,
-            LinearLayout.LayoutParams(logoSize, logoSize)
+            LinearLayout.LayoutParams(dp(105), dp(105))
         )
 
-        val title = TextView(this).apply {
-            text = "NotHING MeshLink"
-            textSize = 27f
-            setTextColor(Color.BLACK)
-            gravity = Gravity.CENTER
-        }
+        val brand = makeText("NotHING", 28f, mint)
+        brand.setTypeface(null, Typeface.BOLD)
+        content.addView(brand)
 
-        content.addView(title)
+        content.addView(makeText("MeshLink", 23f))
 
-        val welcome = TextView(this).apply {
-            text = "Welcome"
-            textSize = 25f
-            setTextColor(Color.BLACK)
-            gravity = Gravity.CENTER
-            setPadding(0, 16, 0, 8)
-        }
+        val tagline = makeText(
+            "Stay Connected. Anywhere.",
+            14f,
+            Color.LTGRAY
+        )
 
-        content.addView(welcome)
-
-        val subtitle = TextView(this).apply {
-            text = "Welcome to the NotHING Community"
-            textSize = 17f
-            setTextColor(Color.DKGRAY)
-            gravity = Gravity.CENTER
-        }
-
-        content.addView(subtitle)
-
-        val picture = ImageView(this).apply {
-    setImageResource(R.drawable.welcome_community)
-    scaleType = ImageView.ScaleType.FIT_CENTER
-    contentDescription = "Myanmar ethnic children community"
-
-    setOnClickListener {
-        showMainMenu()
-    }
-        }
+        tagline.setPadding(0, dp(8), 0, dp(25))
+        content.addView(tagline)
 
         content.addView(
-            picture,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                (340 * resources.displayMetrics.density).toInt()
-            ).apply {
-                topMargin = 12
-                bottomMargin = 12
-            }
+            makeButton("Chat  •  Bluetooth") {
+                showBluetoothUI()
+                checkPermissions()
+            },
+            buttonParams()
         )
-
-        val slogan = TextView(this).apply {
-            text = "Let's Stay Connected"
-            textSize = 18f
-            setTextColor(Color.DKGRAY)
-            gravity = Gravity.CENTER
-        }
-
-        content.addView(slogan)
-
-        val start = makeButton("Get Started") {
-            showMainMenu()
-        }
 
         content.addView(
-            start,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                60
-            ).apply {
-                topMargin = 20
-            }
+            makeButton("Wi-Fi Direct") {
+                showComingSoon("Wi-Fi Direct")
+            },
+            buttonParams()
         )
 
-        val footer = TextView(this).apply {
-            text = "JUST NotHING"
-            textSize = 14f
-            setTextColor(Color.GRAY)
-            gravity = Gravity.CENTER
-            setPadding(0, 24, 0, 12)
-        }
+        content.addView(
+            makeButton("Mesh Network") {
+                showComingSoon("Mesh Network")
+            },
+            buttonParams()
+        )
 
+        content.addView(
+            makeButton("Contacts") {
+                showComingSoon("Contacts")
+            },
+            buttonParams()
+        )
+
+        content.addView(
+            makeButton("Settings") {
+                showSettings()
+            },
+            buttonParams()
+        )
+
+        content.addView(
+            makeButton("About") {
+                showAbout()
+            },
+            buttonParams()
+        )
+
+        val footer = makeText("JUST NotHING", 13f, mint)
+        footer.setPadding(0, dp(24), 0, dp(10))
         content.addView(footer)
 
         scroll.addView(content)
+
         root.addView(
             scroll,
             LinearLayout.LayoutParams(
@@ -178,164 +358,111 @@ class MainActivity : Activity() {
             )
         )
 
-        setContentView(root)
+        setScreen(root)
     }
 
-    private fun showMainMenu() {
-        val root = makeRoot()
-
-        val logo = ImageView(this).apply {
-            setImageResource(R.drawable.meshlink_logo)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-        }
-
-        val size =
-            (110 * resources.displayMetrics.density).toInt()
-
-        root.addView(
-            logo,
-            LinearLayout.LayoutParams(size, size)
-        )
-
-        val title = TextView(this).apply {
-            text = "NotHING MeshLink"
-            textSize = 25f
-            setTextColor(Color.BLACK)
-            gravity = Gravity.CENTER
-            setPadding(0, 12, 0, 24)
-        }
-
-        root.addView(title)
-
-        root.addView(
-            makeButton("Bluetooth & Chat") {
-                showBluetoothUI()
-                checkPermissions()
-            },
-            buttonParams()
-        )
-
-        root.addView(
-            makeButton("Wi-Fi Direct") {
-                showComingSoon("Wi-Fi Direct")
-            },
-            buttonParams()
-        )
-
-        root.addView(
-            makeButton("Mesh Network") {
-                showComingSoon("Mesh Network")
-            },
-            buttonParams()
-        )
-
-        root.addView(
-            makeButton("Settings") {
-                showSettings()
-            },
-            buttonParams()
-        )
-
-        val footer = TextView(this).apply {
-            text = "JUST NotHING"
-            textSize = 14f
-            setTextColor(Color.GRAY)
-            gravity = Gravity.CENTER
-            setPadding(0, 30, 0, 0)
-        }
-
-        root.addView(footer)
-
-        setContentView(root)
-    }
-
-    private fun buttonParams(): LinearLayout.LayoutParams {
-        return LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            60
-        ).apply {
-            bottomMargin = 12
-        }
-    }
+    // COMING SOON
 
     private fun showComingSoon(feature: String) {
         val root = makeRoot()
 
-        val title = TextView(this).apply {
-            text = feature
-            textSize = 25f
-            setTextColor(Color.BLACK)
-        }
-
+        val title = makeText(feature, 27f, mint)
         root.addView(title)
 
-        val message = TextView(this).apply {
-            text = "Coming Soon"
-            textSize = 20f
-            setTextColor(Color.DKGRAY)
-            setPadding(0, 30, 0, 30)
-        }
-
+        val message = makeText("Coming Soon", 20f)
+        message.setPadding(0, dp(35), 0, dp(35))
         root.addView(message)
 
-        root.addView(makeButton("Back to Main Menu") {
-            showMainMenu()
-        })
+        root.addView(
+            makeButton("Back to Main Menu") {
+                showMainMenu()
+            },
+            buttonParams()
+        )
 
-        setContentView(root)
+        setScreen(root)
     }
+
+    // SETTINGS
 
     private fun showSettings() {
         val root = makeRoot()
 
-        val title = TextView(this).apply {
-            text = "Settings"
-            textSize = 26f
-            setTextColor(Color.BLACK)
-        }
-
+        val title = makeText("Settings", 27f, mint)
+        title.setPadding(0, dp(20), 0, dp(25))
         root.addView(title)
 
-        val info = TextView(this).apply {
-            text = """
-                NotHING MeshLink
-                Version 1.0.0
+        val info = makeText(
+            """
+            NotHING MeshLink
 
-                Developer: JUST NotHING
+            Version 1.0.0
 
-                Offline communication project.
-            """.trimIndent()
-            textSize = 17f
-            setTextColor(Color.DKGRAY)
-            setPadding(0, 24, 0, 24)
-        }
+            Developer: JUST NotHING
 
+            Offline communication project.
+            """.trimIndent(),
+            16f,
+            Color.LTGRAY
+        )
+
+        info.setPadding(0, dp(20), 0, dp(30))
         root.addView(info)
 
-        root.addView(makeButton("Back to Main Menu") {
-            showMainMenu()
-        })
+        root.addView(
+            makeButton("Back to Main Menu") {
+                showMainMenu()
+            },
+            buttonParams()
+        )
 
-        setContentView(root)
+        setScreen(root)
     }
+
+    // ABOUT
+
+    private fun showAbout() {
+        val root = makeRoot()
+
+        root.addView(
+            makeText("About NotHING", 26f, mint)
+        )
+
+        val info = makeText(
+            "NotHING MeshLink\n\n" +
+                "Stay Connected. Anywhere.\n\n" +
+                "Developer: JUST NotHING",
+            17f,
+            Color.LTGRAY
+        )
+
+        info.setPadding(0, dp(30), 0, dp(30))
+        root.addView(info)
+
+        root.addView(
+            makeButton("Back to Main Menu") {
+                showMainMenu()
+            },
+            buttonParams()
+        )
+
+        setScreen(root)
+    }
+
+    // BLUETOOTH CHAT SCREEN
 
     private fun showBluetoothUI() {
         val root = makeRoot()
 
-        val title = TextView(this).apply {
-            text = "Bluetooth & Chat"
-            textSize = 25f
-            setTextColor(Color.BLACK)
-            gravity = Gravity.CENTER
-        }
+        val title = makeText("Bluetooth & Chat", 24f, mint)
 
-        status = TextView(this).apply {
-            text = "Bluetooth not connected"
-            textSize = 16f
-            setTextColor(Color.DKGRAY)
-            gravity = Gravity.CENTER
-            setPadding(0, 16, 0, 16)
-        }
+        status = makeText(
+            "Bluetooth not connected",
+            15f,
+            Color.LTGRAY
+        )
+
+        status.setPadding(0, dp(12), 0, dp(12))
 
         val listenButton = makeButton("Listen") {
             startListening()
@@ -351,14 +478,22 @@ class MainActivity : Activity() {
 
         messages = TextView(this).apply {
             text = "Chat messages will appear here"
-            textSize = 16f
-            setTextColor(Color.BLACK)
-            setPadding(8, 16, 8, 16)
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            setPadding(dp(10), dp(15), dp(10), dp(15))
         }
 
         input = EditText(this).apply {
             hint = "Type a message"
             textSize = 16f
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.LTGRAY)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = GradientDrawable().apply {
+                setColor(panel)
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), mint)
+            }
         }
 
         val sendButton = makeButton("Send Message") {
@@ -367,15 +502,15 @@ class MainActivity : Activity() {
 
         root.addView(title)
         root.addView(status)
-        root.addView(listenButton)
-        root.addView(refreshButton)
+        root.addView(listenButton, buttonParams())
+        root.addView(refreshButton, buttonParams())
         root.addView(deviceList)
 
-        val scroll = ScrollView(this)
-        scroll.addView(messages)
+        val messageScroll = ScrollView(this)
+        messageScroll.addView(messages)
 
         root.addView(
-            scroll,
+            messageScroll,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 0,
@@ -383,17 +518,27 @@ class MainActivity : Activity() {
             )
         )
 
-        root.addView(input)
-        root.addView(sendButton)
+        root.addView(
+            input,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(52)
+            )
+        )
+
+        root.addView(sendButton, buttonParams())
 
         root.addView(
             makeButton("Back to Main Menu") {
                 showMainMenu()
-            }
+            },
+            buttonParams()
         )
 
-        setContentView(root)
+        setScreen(root)
     }
+
+    // BLUETOOTH PERMISSIONS
 
     private fun checkPermissions() {
         if (Build.VERSION.SDK_INT >= 31) {
@@ -425,17 +570,32 @@ class MainActivity : Activity() {
         results: IntArray
     ) {
         super.onRequestPermissionsResult(
-            requestCode, permissions, results
+            requestCode,
+            permissions,
+            results
         )
 
-        if (requestCode == permissionRequest &&
-            results.all { it == PackageManager.PERMISSION_GRANTED }
-        ) {
-            showDevices()
-        } else if (requestCode == permissionRequest) {
-            status.text = "Bluetooth permission required"
+        if (requestCode == permissionRequest) {
+            if (results.isNotEmpty() &&
+                results.all {
+                    it == PackageManager.PERMISSION_GRANTED
+                }
+            ) {
+                showDevices()
+            } else {
+                status.text = "Bluetooth permission required"
+            }
         }
     }
+
+    private fun hasPermission(): Boolean {
+        return Build.VERSION.SDK_INT < 31 ||
+            checkSelfPermission(
+                Manifest.permission.BLUETOOTH_CONNECT
+            ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    // FIND PAIRED DEVICES
 
     private fun showDevices() {
         if (!hasPermission()) return
@@ -445,17 +605,17 @@ class MainActivity : Activity() {
             return
         }
 
-        if (!bluetooth.isEnabled) {
-            startActivityForResult(
-                Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE),
-                101
-            )
-            return
-        }
-
-        deviceList.removeAllViews()
-
         try {
+            if (!bluetooth.isEnabled) {
+                startActivityForResult(
+                    Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE),
+                    101
+                )
+                return
+            }
+
+            deviceList.removeAllViews()
+
             val devices = bluetooth.bondedDevices
 
             if (devices.isEmpty()) {
@@ -466,6 +626,8 @@ class MainActivity : Activity() {
             for (device in devices) {
                 val button = Button(this).apply {
                     text = device.name ?: device.address
+                    isAllCaps = false
+
                     setOnClickListener {
                         connectDevice(device)
                     }
@@ -481,12 +643,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun hasPermission(): Boolean {
-        return Build.VERSION.SDK_INT < 31 ||
-            checkSelfPermission(
-                Manifest.permission.BLUETOOTH_CONNECT
-            ) == PackageManager.PERMISSION_GRANTED
-    }
+    // LISTEN FOR CONNECTION
 
     private fun startListening() {
         if (!hasPermission()) {
@@ -500,7 +657,8 @@ class MainActivity : Activity() {
             try {
                 serverSocket =
                     bluetooth.listenUsingRfcommWithServiceRecord(
-                        appName, uuid
+                        appName,
+                        uuid
                     )
 
                 runOnUiThread {
@@ -525,6 +683,8 @@ class MainActivity : Activity() {
         }
     }
 
+    // CONNECT DEVICE
+
     private fun connectDevice(device: BluetoothDevice) {
         if (!hasPermission()) {
             checkPermissions()
@@ -541,8 +701,14 @@ class MainActivity : Activity() {
                 newSocket.connect()
                 socket = newSocket
 
+                val deviceName = try {
+                    device.name ?: "Device"
+                } catch (_: SecurityException) {
+                    "Device"
+                }
+
                 runOnUiThread {
-                    status.text = "Connected to ${device.name}"
+                    status.text = "Connected to $deviceName"
                 }
 
                 receiveMessages(newSocket)
@@ -554,6 +720,8 @@ class MainActivity : Activity() {
             }
         }
     }
+
+    // SEND MESSAGE
 
     private fun sendMessage() {
         val message = input.text.toString().trim()
@@ -588,7 +756,11 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun receiveMessages(currentSocket: BluetoothSocket) {
+    // RECEIVE MESSAGE
+
+    private fun receiveMessages(
+        currentSocket: BluetoothSocket
+    ) {
         thread {
             try {
                 val reader =
@@ -602,25 +774,9 @@ class MainActivity : Activity() {
                     }
                 }
 
-            } catch (e: IOException) {
                 runOnUiThread {
                     status.text = "Connection closed"
                 }
-            }
-        }
-    }
 
-    override fun onBackPressed() {
-        showMainMenu()
-    }
+            } catch (e: IOException) {
 
-    override fun onDestroy() {
-        try {
-            socket?.close()
-            serverSocket?.close()
-        } catch (_: IOException) {
-        }
-
-        super.onDestroy()
-    }
-}
