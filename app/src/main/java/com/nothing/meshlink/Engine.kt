@@ -22,6 +22,17 @@ import android.net.wifi.p2p.*
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
+import javax.crypto.spec.SecretKeySpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.SecretKeyFactory
+import javax.crypto.SecretKey
+import javax.crypto.KeyGenerator
+import javax.crypto.Cipher
+import java.security.SecureRandom
+import java.security.KeyStore
+import android.security.keystore.KeyProperties
+import android.security.keystore.KeyGenParameterSpec
 import android.view.Gravity
 import android.widget.*
 import org.json.JSONArray
@@ -75,22 +86,127 @@ class SoundManager(private val ctx: Context) {
     }
 }
 
+object LocalVault {
+    private const val ALIAS = "NotHING.MeshLink.LocalVault.v1"
+
+    private fun secretKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = store.getKey(ALIAS, null) as? SecretKey
+        if (existing != null) return existing
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    fun encrypt(plainText: String): String? = try {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        val encrypted = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
+        val combined = cipher.iv + encrypted
+        "vault1:" + Base64.encodeToString(combined, Base64.NO_WRAP)
+    } catch (_: Exception) { null }
+
+    fun decrypt(value: String?): String? {
+        if (value == null) return null
+        if (!value.startsWith("vault1:")) return value
+        return try {
+            val bytes = Base64.decode(value.removePrefix("vault1:"), Base64.DEFAULT)
+            if (bytes.size <= 12) return null
+            val iv = bytes.copyOfRange(0, 12)
+            val encrypted = bytes.copyOfRange(12, bytes.size)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
+            String(cipher.doFinal(encrypted), Charsets.UTF_8)
+        } catch (_: Exception) { null }
+    }
+}
+
+object MessageCrypto {
+    private const val KEY_PREF = "mesh_shared_key"
+
+    fun setSharedKey(ctx: Context, passphrase: String): Boolean {
+        if (passphrase.length < 12) return false
+        val encrypted = LocalVault.encrypt(passphrase) ?: return false
+        ctx.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
+            .edit().putString(KEY_PREF, encrypted).apply()
+        return true
+    }
+
+    fun clearSharedKey(ctx: Context) {
+        ctx.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
+            .edit().remove(KEY_PREF).apply()
+    }
+
+    fun isEnabled(ctx: Context): Boolean =
+        !sharedPassphrase(ctx).isNullOrBlank()
+
+    private fun sharedPassphrase(ctx: Context): String? {
+        val stored = ctx.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
+            .getString(KEY_PREF, null) ?: return null
+        return LocalVault.decrypt(stored)
+    }
+
+    private fun deriveKey(passphrase: String, salt: ByteArray): SecretKey {
+        val spec = PBEKeySpec(passphrase.toCharArray(), salt, 150_000, 256)
+        val bytes = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            .generateSecret(spec).encoded
+        spec.clearPassword()
+        return SecretKeySpec(bytes, "AES")
+    }
+
+    fun encrypt(ctx: Context, plainText: String): String? {
+        val passphrase = sharedPassphrase(ctx) ?: return null
+        return try {
+            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, deriveKey(passphrase, salt))
+            val encrypted = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
+            "ENC1|" + Base64.encodeToString(salt + cipher.iv + encrypted, Base64.NO_WRAP)
+        } catch (_: Exception) { null }
+    }
+
+    fun decrypt(ctx: Context, payload: String): String? {
+        if (!payload.startsWith("ENC1|")) return payload
+        val passphrase = sharedPassphrase(ctx) ?: return null
+        return try {
+            val bytes = Base64.decode(payload.removePrefix("ENC1|"), Base64.DEFAULT)
+            if (bytes.size <= 28) return null
+            val salt = bytes.copyOfRange(0, 16)
+            val iv = bytes.copyOfRange(16, 28)
+            val encrypted = bytes.copyOfRange(28, bytes.size)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, deriveKey(passphrase, salt), GCMParameterSpec(128, iv))
+            String(cipher.doFinal(encrypted), Charsets.UTF_8)
+        } catch (_: Exception) { null }
+    }
+}
+
 object ChatStorage {
     private const val KEY = "chat_history_v2"
     fun save(ctx: Context, list: List<Pair<Boolean, String>>) {
         val arr = JSONArray()
         list.takeLast(60).forEach { (m, t) -> arr.put(JSONObject().apply { put("m", m); put("t", t) }) }
-        ctx.getSharedPreferences("nothing_prefs", 0).edit().putString(KEY, arr.toString()).apply()
+        ctx.getSharedPreferences("nothing_prefs", 0).edit().putString(KEY, LocalVault.encrypt(arr.toString()) ?: arr.toString()).apply()
     }
     fun load(ctx: Context): MutableList<Pair<Boolean, String>> {
         val out = mutableListOf<Pair<Boolean, String>>()
         val raw = ctx.getSharedPreferences("nothing_prefs", 0).getString(KEY, null) ?: return out
         try {
-            val arr = JSONArray(raw)
+            val decoded = LocalVault.decrypt(raw) ?: return out
+            val arr = JSONArray(decoded)
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i); out.add(Pair(o.optBoolean("m"), o.optString("t")))
             }
         } catch (_: Exception) {}
+        if (!raw.startsWith("vault1:") && out.isNotEmpty()) save(ctx, out)
         return out
     }
     fun clear(ctx: Context) { ctx.getSharedPreferences("nothing_prefs", 0).edit().remove(KEY).apply() }
@@ -104,11 +220,11 @@ object MeshOutbox {
     @Synchronized
     fun enqueue(ctx: Context, packet: String) {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val list = read(prefs.getString(KEY, null))
+        val list = read(LocalVault.decrypt(prefs.getString(KEY, null)))
         val id = MeshHelper.parse(packet)?.get(1) ?: return
         if (list.none { MeshHelper.parse(it)?.get(1) == id }) list.add(packet)
         while (list.size > LIMIT) list.removeAt(0)
-        prefs.edit().putString(KEY, JSONArray(list).toString()).apply()
+        prefs.edit().putString(KEY, LocalVault.encrypt(JSONArray(list).toString()) ?: JSONArray(list).toString()).apply()
     }
 
     @Synchronized
@@ -122,7 +238,7 @@ object MeshOutbox {
     @Synchronized
     fun pending(ctx: Context): List<String> {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return read(prefs.getString(KEY, null))
+        return read(LocalVault.decrypt(prefs.getString(KEY, null)))
     }
 
     private fun read(raw: String?): MutableList<String> {
