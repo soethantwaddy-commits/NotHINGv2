@@ -269,9 +269,9 @@ object MeshOutbox {
 object ImageHelper {
     fun toBase64(ctx: Context, uri: Uri, maxKb: Int = 100): String? = try {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        ctx.contentResolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it, null, bounds)
-        } ?: return null
+        val boundsStream = ctx.contentResolver.openInputStream(uri) ?: return null
+        boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
         var sampleSize = 1
         val largestSide = maxOf(bounds.outWidth, bounds.outHeight)
