@@ -441,19 +441,24 @@ class MainActivity : AppCompatActivity() {
         if (t.isEmpty()) return
         val quote = replyQuote
         val outgoing = if (quote.isNullOrBlank()) t else "↪ $quote\n$t"
-        sendRaw("MSG|$outgoing")
+        if (!sendRaw("MSG|$outgoing")) return
         addBubble(outgoing, true, true)
         replyQuote = null
         input?.hint = getString(R.string.bt_hint)
         input?.setText("")
     }
-    fun sendImage(uri: Uri) { val b64 = ImageHelper.toBase64(this, uri) ?: return; val p = "IMG|$b64"; sendRaw(p); addImgBubble(ImageHelper.toBitmap(b64), true, true, p) }
-    fun sendRaw(payload: String) {
+    fun sendImage(uri: Uri) {
+        val base64 = ImageHelper.toBase64(this, uri) ?: return
+        val payload = "IMG|$base64"
+        if (!sendRaw(payload)) return
+        addImgBubble(ImageHelper.toBitmap(base64), true, true, payload)
+    }
+    fun sendRaw(payload: String): Boolean {
         val securePayload = if (MessageCrypto.isEnabled(this) &&
             (payload.startsWith("MSG|") || payload.startsWith("IMG|"))) {
             MessageCrypto.encrypt(this, payload) ?: run {
                 status?.post { status?.text = "Encryption failed • message not sent" }
-                return
+                return false
             }
         } else payload
 
@@ -469,6 +474,7 @@ class MainActivity : AppCompatActivity() {
         if (btPeers.isEmpty() && (wifiSocket?.peerCount() ?: 0) == 0) {
             status?.post { status?.text = "Saved locally • waiting for a mesh connection" }
         }
+        return true
     }
 
     fun sendControl(payload: String, destination: String) {
