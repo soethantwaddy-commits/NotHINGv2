@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">NotHING MeshLink</string>
+
+    <string name="welcome_title">ကြိုဆိုပါတယ်</string>
+    <string name="welcome_subtitle">NotHING အသိုင်းအဝိုင်းမှ ကြိုဆိုပါတယ်</string>
+    <string name="welcome_stay">အမြဲချိတ်ဆက်ထားပါ</string>
+    <string name="get_started">စတင်ရန်</string>
+    <string name="just_nothing">JUST NotHING</string>
+
+    <string name="app_brand">NotHING</string>
+    <string name="app_subtitle">MeshLink</string>
+    <string name="tagline">နေရာမရွေး ချိတ်ဆက်ထားပါ</string>
+    <string name="menu_chat">ချတ်  •  ဘလူးတုသ်</string>
+    <string name="menu_wifi">Wi-Fi တိုက်ရိုက်</string>
+    <string name="menu_mesh">မက်ရှ် ကွန်ရက်</string>
+    <string name="menu_contacts">ဆက်သွယ်ရန်စာရင်း</string>
+    <string name="menu_settings">ဆက်တင်များ</string>
+    <string name="menu_about">အကြောင်း</string>
+
+    <string name="settings_language">ဘာသာစကား</string>
+    <string name="lang_english">English (US)</string>
+    <string name="lang_burmese">မြန်မာ</string>
+</resources>
