@@ -89,7 +89,7 @@ class MainActivity : AppCompatActivity() {
         currentScreen = "welcome"
         val r = FrameLayout(this).apply { setBackgroundColor(ThemeHelper.dark) }
         val c = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(this@MainActivity, 24), dp(this@MainActivity, 24), dp(this@MainActivity, 24), dp(this@MainActivity, 20)) }
-        c.addView(ImageView(this).apply { setImageResource(R.drawable.meshlink_icon) }, LinearLayout.LayoutParams(dp(this, 120), dp(this, 120)))
+        c.addView(ImageView(this).apply { setImageResource(R.drawable.meshlink_logo) }, LinearLayout.LayoutParams(dp(this, 120), dp(this, 120)))
         c.addView(text(this, getString(R.string.app_brand), 30f, ThemeHelper.mint).apply { typeface = Typeface.DEFAULT_BOLD })
         c.addView(text(this, getString(R.string.welcome_subtitle), 15f, ThemeHelper.gray))
         c.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
@@ -113,7 +113,7 @@ class MainActivity : AppCompatActivity() {
         setPadding(dp(this@MainActivity, 12), dp(this@MainActivity, 10), dp(this@MainActivity, 12), dp(this@MainActivity, 10))
     }
 
-    c.addView(ImageView(this).apply { setImageResource(R.drawable.meshlink_icon) },
+    c.addView(ImageView(this).apply { setImageResource(R.drawable.meshlink_logo) },
         LinearLayout.LayoutParams(dp(this, 82), dp(this, 82)))
     c.addView(text(this, getString(R.string.app_brand), 24f, ThemeHelper.mint).apply { typeface = Typeface.DEFAULT_BOLD })
     c.addView(text(this, getString(R.string.tagline), 12f, ThemeHelper.gray).apply {
