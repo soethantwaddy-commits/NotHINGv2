@@ -60,7 +60,14 @@ class MainActivity : AppCompatActivity() {
     private val prefs by lazy {
         getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
     }
-
+private val radar by lazy {
+    RadarScan(this, { name, addr, type ->
+        runOnUiThread { addRadarDevice(name, addr, type) }
+    }, { msg -> runOnUiThread { radarStatus?.text = msg } })
+}
+private val wifiHelper by lazy { WifiDirectHelper(this) }
+private var radarStatus: TextView? = null
+private var radarList: LinearLayout? = null
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -262,7 +269,7 @@ class MainActivity : AppCompatActivity() {
         val items = listOf(
             Triple("Home", R.drawable.ic_nav_home) { showMainMenu() },
             Triple(getString(R.string.menu_chat), R.drawable.ic_nav_chat) { showBluetoothUI(); checkPermissions() },
-            Triple("Radar", R.drawable.ic_nav_radar) { showWifiScreen() },
+            Triple("Radar", R.drawable.ic_nav_radar) { showRadarScreen() },
             Triple(getString(R.string.menu_settings), R.drawable.ic_nav_settings) { showSettings() },
             Triple(getString(R.string.menu_contacts), R.drawable.ic_nav_contacts) { showContactsScreen() },
             Triple(getString(R.string.menu_wifi), R.drawable.ic_nav_wifi) { showWifiScreen() },
