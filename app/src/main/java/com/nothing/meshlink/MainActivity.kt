@@ -123,6 +123,11 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSys()
+    }
+
     fun hideSys() {
         try {
             if (Build.VERSION.SDK_INT >= 30) {
