@@ -660,4 +660,86 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
+
+// ================= CONNECT DEVICE =================
+
+private fun connectDevice(device: BluetoothDevice) {
+    if (!hasPermission()) {
+        checkPermissions()
+        return
+    }
+
+    thread {
+        try {
+            adapter?.cancelDiscovery()
+
+            val newSocket = device.createRfcommSocketToServiceRecord(uuid)
+            newSocket.connect()
+            socket = newSocket
+
+            val deviceName = try {
+                device.name ?: "Device"
+            } catch (_: SecurityException) {
+                "Device"
+            }
+
+            runOnUiThread { status.text = "Connected to $deviceName" }
+            receiveMessages(newSocket)
+        } catch (e: Exception) {
+            runOnUiThread {
+                status.text = "Connection failed: ${e.message}"
+            }
+        }
+    }
 }
+
+// ================= SEND MESSAGE =================
+
+private fun sendMessage() {
+    val message = input.text.toString().trim()
+    if (message.isEmpty()) return
+
+    val currentSocket = socket
+    if (currentSocket == null || !currentSocket.isConnected) {
+        status.text = "Connect to a device first"
+        return
+    }
+
+    thread {
+        try {
+            currentSocket.outputStream.write(
+                (message + "\n").toByteArray(Charsets.UTF_8)
+            )
+            currentSocket.outputStream.flush()
+
+            runOnUiThread {
+                messages.append("\nMe: $message")
+                input.text.clear()
+            }
+        } catch (e: Exception) {
+            runOnUiThread { status.text = "Send failed" }
+        }
+    }
+}
+
+// ================= RECEIVE MESSAGE =================
+
+private fun receiveMessages(currentSocket: BluetoothSocket) {
+    thread {
+        try {
+            val reader = currentSocket.inputStream.bufferedReader()
+
+            while (currentSocket.isConnected) {
+                val message = reader.readLine() ?: break
+
+                runOnUiThread {
+                    messages.append("\nFriend: $message")
+                }
+            }
+        } catch (e: IOException) {
+            runOnUiThread {
+                status.text = "Connection closed"
+            }
+        }
+    }
+}}
