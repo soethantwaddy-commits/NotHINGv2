@@ -472,7 +472,7 @@ class FileTransferManager(
 
     private val incoming = ConcurrentHashMap<String, Incoming>()
 
-    fun send(uri: Uri, sendPacket: (String) -> Unit) = thread(name = "mesh-file-send") {
+    fun send(uri: Uri, sendPacket: (String) -> Boolean) = thread(name = "mesh-file-send") {
         var temporaryCopy: File? = null
         try {
             val name = displayName(uri).ifBlank { "shared_file" }
@@ -494,7 +494,10 @@ class FileTransferManager(
             val transferId = UUID.randomUUID().toString()
             val chunkCount = ceil(size.toDouble() / CHUNK_BYTES).toInt()
             val encodedName = Base64.encodeToString(name.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-            sendPacket("FILE_BEGIN|$transferId|$encodedName|$size|$chunkCount|$CHUNK_BYTES")
+            if (!sendPacket("FILE_BEGIN|$transferId|$encodedName|$size|$chunkCount|$CHUNK_BYTES")) {
+                onStatus("Connect to a peer before sending a file")
+                return@thread
+            }
             ctx.contentResolver.openInputStream(sourceUri)?.use { input ->
                 val buffer = ByteArray(CHUNK_BYTES)
                 var index = 0
@@ -507,15 +510,18 @@ class FileTransferManager(
                     }
                     if (count == 0) break
                     val encoded = Base64.encodeToString(buffer.copyOf(count), Base64.NO_WRAP)
-                    sendPacket("FILE_PART|$transferId|$index|$encoded")
+                    if (!sendPacket("FILE_PART|$transferId|$index|$encoded")) {
+                        onStatus("Connection lost • file transfer stopped at chunk $index")
+                        return@thread
+                    }
                     index++
                     if (index % 32 == 0 || index == chunkCount) {
                         onStatus("Sending $name • $index/$chunkCount")
                     }
                 }
                 if (index == chunkCount) {
-                    sendPacket("FILE_END|$transferId")
-                    onStatus("File sent: $name")
+                    if (sendPacket("FILE_END|$transferId")) onStatus("File sent: $name")
+                    else onStatus("Connection lost before file completion")
                 } else {
                     onStatus("File send stopped before completion")
                 }
