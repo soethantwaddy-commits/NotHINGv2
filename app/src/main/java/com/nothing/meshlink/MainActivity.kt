@@ -34,6 +34,7 @@ import com.nothing.meshlink.ThemeHelper.params
 import com.nothing.meshlink.ThemeHelper.root
 import com.nothing.meshlink.ThemeHelper.text
 import java.io.BufferedReader
+import java.io.InputStream
 import java.util.UUID
 import kotlin.concurrent.thread
 
@@ -57,6 +58,12 @@ class MainActivity : AppCompatActivity() {
     val prefs by lazy { getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE) }
     val radar by lazy { RadarScan(this, { n, a, t -> runOnUiThread { addRadar(n, a, t) } }, { m -> runOnUiThread { radarStatus?.text = m } }) }
     val pickImg = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? -> if (uri != null) sendImage(uri) }
+    private val backupLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) exportBackup(uri)
+    }
+    private val restoreLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importBackup(uri)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -495,7 +502,101 @@ This policy describes the current implementation and is not a legal guarantee. R
         r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44))
         refresh(); setScreen(r)
     }
-    fun showSettings() { currentScreen = "settings"; val r = root(this); r.addView(text(this, "Settings", 24f, ThemeHelper.mint)); r.addView(btn(this, "English") { setLang("en-US") }, params(this, 46)); r.addView(btn(this, "မြန်မာ") { setLang("my") }, params(this, 46)); r.addView(btn(this, "Sound: ${if (sound.enabled) "ON" else "OFF"}") { sound.enabled = !sound.enabled; prefs.edit().putBoolean("sound_enabled", sound.enabled).apply(); showSettings() }, params(this, 46)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46)); setScreen(r) }
+    fun showSettings() {
+        currentScreen = "settings"
+        val r = root(this)
+        r.addView(text(this, "SeTTINGS", 24f, ThemeHelper.mint))
+        r.addView(btn(this, "ENGLISH") { setLang("en-US") }, params(this, 46))
+        r.addView(btn(this, "မြန်မာ") { setLang("my") }, params(this, 46))
+        r.addView(btn(this, "SOUND: ${if (sound.enabled) "ON" else "OFF"}") {
+            sound.enabled = !sound.enabled
+            prefs.edit().putBoolean("sound_enabled", sound.enabled).apply()
+            showSettings()
+        }, params(this, 46))
+        r.addView(btn(this, "DATA MANAGEMENT") { showDataManagement() }, params(this, 46))
+        r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46))
+        setScreen(r)
+    }
+
+    private fun exportBackup(uri: Uri) {
+        try {
+            val payload = AppBackup.encode(this, history)
+            contentResolver.openOutputStream(uri)?.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                ?: throw IllegalStateException("Unable to open backup destination")
+            Toast.makeText(this, "BACKUP EXPORTED", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "BACKUP FAILED: ${e.message ?: "UNKNOWN ERROR"}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun importBackup(uri: Uri) {
+        try {
+            val raw = contentResolver.openInputStream(uri)?.use { stream ->
+                val bytes = stream.readBytes()
+                if (bytes.size > 12 * 1024 * 1024) throw IllegalArgumentException("BACKUP FILE TOO LARGE")
+                String(bytes, Charsets.UTF_8)
+            } ?: throw IllegalStateException("Unable to read backup file")
+            val restored = AppBackup.decode(raw)
+            if (restored == null) {
+                Toast.makeText(this, "INVALID OR UNSUPPORTED BACKUP", Toast.LENGTH_LONG).show()
+                return
+            }
+            AlertDialog.Builder(this)
+                .setTitle("RESTORE BACKUP?")
+                .setMessage("This replaces the current buddy list and chat history with the selected backup.")
+                .setNegativeButton("CANCEL", null)
+                .setPositiveButton("RESTORE") { _, _ ->
+                    prefs.edit().putStringSet("contacts", restored.buddies)
+                        .putBoolean("sound_enabled", restored.soundEnabled).apply()
+                    history.clear()
+                    history.addAll(restored.history)
+                    ChatStorage.save(this, history)
+                    sound.enabled = restored.soundEnabled
+                    Toast.makeText(this, "BACKUP RESTORED", Toast.LENGTH_SHORT).show()
+                    showDataManagement()
+                }.show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "RESTORE FAILED: ${e.message ?: "UNKNOWN ERROR"}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showDataManagement() {
+        currentScreen = "data"
+        val r = root(this)
+        r.addView(text(this, "DATA MANAGEMENT", 23f, ThemeHelper.mint))
+        r.addView(text(this, "Export or restore your buddies and the latest 60 chat messages. Backup files stay under your control.", 13f, ThemeHelper.gray))
+        r.addView(btn(this, "BACK UP DATA") {
+            backupLauncher.launch("NotHING-MeshLink-Backup.json")
+        }, params(this, 48))
+        r.addView(btn(this, "RESTORE DATA") {
+            restoreLauncher.launch(arrayOf("application/json", "text/json", "*/*"))
+        }, params(this, 48))
+        r.addView(btn(this, "CLEAR CHAT HISTORY") {
+            AlertDialog.Builder(this).setTitle("CLEAR CHAT HISTORY?")
+                .setMessage("This permanently removes saved chat messages from this device.")
+                .setNegativeButton("CANCEL", null)
+                .setPositiveButton("CLEAR") { _, _ ->
+                    history.clear()
+                    ChatStorage.clear(this)
+                    Toast.makeText(this, "CHAT HISTORY CLEARED", Toast.LENGTH_SHORT).show()
+                    showDataManagement()
+                }.show()
+        }, params(this, 48))
+        r.addView(btn(this, "CLEAR ALL BUDDIES & CHAT") {
+            AlertDialog.Builder(this).setTitle("CLEAR ALL LOCAL DATA?")
+                .setMessage("This removes all saved buddies and chat history from this device.")
+                .setNegativeButton("CANCEL", null)
+                .setPositiveButton("CLEAR ALL") { _, _ ->
+                    prefs.edit().remove("contacts").apply()
+                    history.clear()
+                    ChatStorage.clear(this)
+                    Toast.makeText(this, "LOCAL DATA CLEARED", Toast.LENGTH_SHORT).show()
+                    showDataManagement()
+                }.show()
+        }, params(this, 48))
+        r.addView(btn(this, "BACK TO SeTTINGS") { showSettings() }, params(this, 44))
+        setScreen(r)
+    }
     fun showAbout() {
         currentScreen = "about"
         val r = root(this)
