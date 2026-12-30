@@ -31,6 +31,7 @@ import java.io.ByteArrayOutputStream
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 
 object ThemeHelper {
@@ -109,41 +110,121 @@ object ImageHelper {
 }
 
 object MeshHelper {
-    private val seen = mutableSetOf<String>()
-    fun wrap(body: String, ttl: Int = 2) = "MESH|${UUID.randomUUID().toString().take(8)}|$ttl|me|ALL|$body"
-    fun parse(raw: String): Array<String>? {
-        val p = raw.split("|", limit = 6)
-        return if (p.size == 6 && p[0] == "MESH") p.toTypedArray() else null
+    private val seen = LinkedHashSet<String>()
+    private const val ID_KEY = "mesh_node_id"
+
+    fun nodeId(ctx: Context): String {
+        val prefs = ctx.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
+        val saved = prefs.getString(ID_KEY, null)
+        if (!saved.isNullOrBlank()) return saved
+        val created = UUID.randomUUID().toString()
+        prefs.edit().putString(ID_KEY, created).apply()
+        return created
     }
+
+    fun wrap(body: String, ttl: Int = 4, origin: String = "node", destination: String = "ALL"): String {
+        val safeTtl = ttl.coerceIn(0, 12)
+        return "MESH|${UUID.randomUUID()}|$safeTtl|$origin|$destination|$body"
+    }
+
+    fun parse(raw: String): Array<String>? {
+        val parts = raw.split("|", limit = 6)
+        return if (parts.size == 6 && parts[0] == "MESH") parts.toTypedArray() else null
+    }
+
+    @Synchronized
     fun fresh(id: String): Boolean {
-        if (seen.contains(id)) return false
-        seen.add(id); if (seen.size > 200) seen.clear(); return true
+        if (id.isBlank() || seen.contains(id)) return false
+        seen.add(id)
+        while (seen.size > 1000) {
+            val oldest = seen.iterator()
+            if (oldest.hasNext()) { oldest.next(); oldest.remove() } else break
+        }
+        return true
+    }
+
+    fun relay(packet: Array<String>): String? {
+        val ttl = packet[2].toIntOrNull() ?: return null
+        if (ttl <= 1) return null
+        return listOf(packet[0], packet[1], (ttl - 1).toString(), packet[3], packet[4], packet[5])
+            .joinToString("|")
     }
 }
 
 class WifiSocketHelper(private val onLine: (String) -> Unit, private val onSt: (String) -> Unit) {
-    private var server: ServerSocket? = null
-    private var socket: Socket? = null
-    fun host(port: Int = 8988) = thread {
+    private val peers = CopyOnWriteArrayList<Socket>()
+    @Volatile private var server: ServerSocket? = null
+
+    fun host(port: Int = 8988) = thread(name = "mesh-wifi-host") {
         try {
-            server = ServerSocket(port); onSt("Host listening :$port")
-            val s = server!!.accept(); socket = s; onSt("Client connected"); loop(s)
-        } catch (e: Exception) { onSt("Host err: ${e.message}") }
+            val listener = ServerSocket(port)
+            server = listener
+            onSt("Wi-Fi host listening on $port")
+            while (!listener.isClosed) {
+                val client = listener.accept()
+                client.tcpNoDelay = true
+                client.keepAlive = true
+                peers.add(client)
+                onSt("Wi-Fi peer connected (${peers.size})")
+                readLoop(client)
+            }
+        } catch (e: Exception) {
+            if (server?.isClosed != true) onSt("Wi-Fi host error: ${e.message ?: "unknown"}")
+        }
     }
-    fun client(ip: String, port: Int = 8988) = thread {
-        try { val s = Socket(ip, port); socket = s; onSt("Connected $ip"); loop(s) } catch (e: Exception) { onSt("Client err: ${e.message}") }
-    }
-    fun send(line: String) = thread {
-        try { socket?.outputStream?.write((line + "\n").toByteArray()); socket?.outputStream?.flush() } catch (_: Exception) {}
-    }
-    private fun loop(s: Socket) = thread {
+
+    fun client(ip: String, port: Int = 8988) = thread(name = "mesh-wifi-client") {
         try {
-            val r = BufferedReader(s.inputStream.bufferedReader())
-            while (s.isConnected) { val l = r.readLine() ?: break; onLine(l) }
-        } catch (_: Exception) {}
-        onSt("Wi-Fi closed")
+            val connection = Socket()
+            connection.tcpNoDelay = true
+            connection.keepAlive = true
+            connection.connect(java.net.InetSocketAddress(ip, port), 12000)
+            peers.add(connection)
+            onSt("Connected to Wi-Fi host")
+            readLoop(connection)
+        } catch (e: Exception) {
+            onSt("Wi-Fi connection error: ${e.message ?: "unknown"}")
+        }
     }
-    fun close() { try { socket?.close() } catch (_: Exception) {}; try { server?.close() } catch (_: Exception) {}; socket = null; server = null }
+
+    fun send(line: String) = thread(name = "mesh-wifi-send") {
+        val bytes = (line + "\n").toByteArray(Charsets.UTF_8)
+        peers.toList().forEach { peer ->
+            try {
+                synchronized(peer) {
+                    peer.getOutputStream().write(bytes)
+                    peer.getOutputStream().flush()
+                }
+            } catch (_: Exception) {
+                peers.remove(peer)
+                try { peer.close() } catch (_: Exception) {}
+            }
+        }
+    }
+
+    private fun readLoop(peer: Socket) = thread(name = "mesh-wifi-reader") {
+        try {
+            val reader = BufferedReader(peer.getInputStream().bufferedReader(Charsets.UTF_8))
+            while (!peer.isClosed) {
+                val line = reader.readLine() ?: break
+                onLine(line)
+            }
+        } catch (_: Exception) {
+        } finally {
+            peers.remove(peer)
+            try { peer.close() } catch (_: Exception) {}
+            onSt("Wi-Fi peer disconnected (${peers.size} remaining)")
+        }
+    }
+
+    fun close() {
+        try { server?.close() } catch (_: Exception) {}
+        server = null
+        peers.toList().forEach { peer -> try { peer.close() } catch (_: Exception) {} }
+        peers.clear()
+    }
+
+    fun peerCount(): Int = peers.size
 }
 
 class WifiDirectHelper(private val ctx: Context) {
