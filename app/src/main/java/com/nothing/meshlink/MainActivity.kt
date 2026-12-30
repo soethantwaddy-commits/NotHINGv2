@@ -66,7 +66,7 @@ class MainActivity : AppCompatActivity() {
     }
     val pickFile = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null && ::fileTransfer.isInitialized) {
-            fileTransfer.send(uri) { payload -> sendRaw(payload) }
+            fileTransfer.send(uri) { payload -> sendRaw(payload, waitForWrite = true) }
         }
     }
 
@@ -417,9 +417,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    fun sendPacket(packet: String) {
+    fun sendPacket(packet: String, waitForWrite: Boolean = false) {
         try {
-            packetExecutor.execute {
+            val task = packetExecutor.submit {
                 val bytes = (packet + "\n").toByteArray(Charsets.UTF_8)
                 btPeers.toList().forEach { socket ->
                     try {
@@ -432,8 +432,9 @@ class MainActivity : AppCompatActivity() {
                         try { socket.close() } catch (_: Exception) {}
                     }
                 }
-                wifiSocket?.send(packet)
+                wifiSocket?.send(packet, waitForWrite)
             }
+            if (waitForWrite) task.get()
         } catch (_: Exception) {}
     }
 
@@ -453,7 +454,7 @@ class MainActivity : AppCompatActivity() {
         if (!sendRaw(payload)) return
         addImgBubble(ImageHelper.toBitmap(base64), true, true, payload)
     }
-    fun sendRaw(payload: String): Boolean {
+    fun sendRaw(payload: String, waitForWrite: Boolean = false): Boolean {
         val securePayload = if (MessageCrypto.isEnabled(this) &&
             (payload.startsWith("MSG|") || payload.startsWith("IMG|"))) {
             MessageCrypto.encrypt(this, payload) ?: run {
@@ -470,7 +471,7 @@ class MainActivity : AppCompatActivity() {
                 MeshOutbox.enqueue(this, packet)
             }
         }
-        sendPacket(packet)
+        sendPacket(packet, waitForWrite)
         if (btPeers.isEmpty() && (wifiSocket?.peerCount() ?: 0) == 0) {
             status?.post { status?.text = "Saved locally • waiting for a mesh connection" }
         }
@@ -645,7 +646,7 @@ class MainActivity : AppCompatActivity() {
             recorder.release()
             if (file != null && file.exists() && file.length() > 0L) {
                 addBubble("🎤 Voice note • ${file.name}", true, true)
-                fileTransfer.send(Uri.fromFile(file)) { payload -> sendRaw(payload) }
+                fileTransfer.send(Uri.fromFile(file)) { payload -> sendRaw(payload, waitForWrite = true) }
                 status?.text = "Sending voice note…"
             } else {
                 file?.delete()
