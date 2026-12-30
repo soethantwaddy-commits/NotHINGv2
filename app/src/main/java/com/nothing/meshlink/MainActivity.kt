@@ -552,6 +552,7 @@ This policy describes the current implementation and is not a legal guarantee. R
             addUpdateListener { progress = it.animatedValue as Float; invalidate() }
         }
         private var progress = 0f
+        private fun dpF(value: Float): Float = value * resources.displayMetrics.density
         private val phones = 3
 
         override fun onAttachedToWindow() {
@@ -569,7 +570,7 @@ This policy describes the current implementation and is not a legal guarantee. R
             val cx = width / 2f
             val cy = height * 0.53f
             val radius = minOf(width, height) * 0.31f
-            glow.strokeWidth = dp(context, 1.2f).toFloat()
+            glow.strokeWidth = dpF(1.2f).toFloat()
             glow.alpha = 105
             canvas.drawCircle(cx, cy, radius, glow)
             glow.alpha = 55
@@ -584,11 +585,11 @@ This policy describes the current implementation and is not a legal guarantee. R
             }
 
             glow.alpha = 135
-            glow.strokeWidth = dp(context, 1.5f).toFloat()
+            glow.strokeWidth = dpF(1.5f).toFloat()
             points.forEach { (x, y) ->
                 val path = Path().apply {
                     moveTo(cx, cy)
-                    quadTo((cx + x) / 2f, (cy + y) / 2f - dp(context, 10), x, y)
+                    quadTo((cx + x) / 2f, (cy + y) / 2f - dpF(10f), x, y)
                 }
                 canvas.drawPath(path, glow)
             }
@@ -598,19 +599,19 @@ This policy describes the current implementation and is not a legal guarantee. R
                 val pulse = 0.75f + 0.25f * kotlin.math.sin((progress * Math.PI * 2.0 + index).toFloat())
                 glow.style = Paint.Style.FILL
                 glow.alpha = (150 * pulse).toInt()
-                canvas.drawCircle(x, y, dp(context, 3f).toFloat(), glow)
+                canvas.drawCircle(x, y, dpF(3f).toFloat(), glow)
                 glow.style = Paint.Style.STROKE
-                val w = dp(context, 20f).toFloat()
-                val h = dp(context, 31f).toFloat()
+                val w = dpF(20f).toFloat()
+                val h = dpF(31f).toFloat()
                 val rect = RectF(x - w / 2f, y - h / 2f, x + w / 2f, y + h / 2f)
                 fill.alpha = 225
-                canvas.drawRoundRect(rect, dp(context, 4f).toFloat(), dp(context, 4f).toFloat(), fill)
+                canvas.drawRoundRect(rect, dpF(4f).toFloat(), dpF(4f).toFloat(), fill)
                 glow.alpha = 235
-                glow.strokeWidth = dp(context, 1.4f).toFloat()
-                canvas.drawRoundRect(rect, dp(context, 4f).toFloat(), dp(context, 4f).toFloat(), glow)
-                canvas.drawLine(x - dp(context, 4f), y + h * 0.31f, x + dp(context, 4f), y + h * 0.31f, glow)
+                glow.strokeWidth = dpF(1.4f).toFloat()
+                canvas.drawRoundRect(rect, dpF(4f).toFloat(), dpF(4f).toFloat(), glow)
+                canvas.drawLine(x - dpF(4f), y + h * 0.31f, x + dpF(4f), y + h * 0.31f, glow)
                 glow.style = Paint.Style.FILL
-                canvas.drawCircle(x, y - h * 0.34f, dp(context, 1.5f).toFloat(), glow)
+                canvas.drawCircle(x, y - h * 0.34f, dpF(1.5f).toFloat(), glow)
                 glow.style = Paint.Style.STROKE
             }
 
@@ -619,7 +620,7 @@ This policy describes the current implementation and is not a legal guarantee. R
             val py = cy + (points[0].second - cy) * packetPhase
             glow.style = Paint.Style.FILL
             glow.alpha = 245
-            canvas.drawCircle(px, py, dp(context, 3.2f).toFloat(), glow)
+            canvas.drawCircle(px, py, dpF(3.2f).toFloat(), glow)
             glow.style = Paint.Style.STROKE
         }
     }
