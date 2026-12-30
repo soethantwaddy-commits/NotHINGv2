@@ -74,11 +74,22 @@ class MainActivity : AppCompatActivity() {
 
     fun setScreen(v: View) { setContentView(v); hideSys() }
     fun setLang(l: String) { prefs.edit().putString("app_lang", l).apply(); AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(l)); recreate() }
-    fun checkPerms() {
-        val ps = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION)
-        if (Build.VERSION.SDK_INT >= 31) { ps.add(Manifest.permission.BLUETOOTH_CONNECT); ps.add(Manifest.permission.BLUETOOTH_SCAN) }
-        val miss = ps.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-        if (miss.isNotEmpty()) requestPermissions(miss.toTypedArray(), 100)
+    fun checkPerms(includeWifi: Boolean = false) {
+        val permissions = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= 31) {
+            permissions.add(Manifest.permission.BLUETOOTH_CONNECT)
+            permissions.add(Manifest.permission.BLUETOOTH_SCAN)
+        }
+        if (includeWifi || Build.VERSION.SDK_INT < 31) {
+            permissions.add(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+        if (includeWifi && Build.VERSION.SDK_INT >= 33) {
+            permissions.add(Manifest.permission.NEARBY_WIFI_DEVICES)
+        }
+        val missing = permissions.distinct().filter {
+            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 100)
     }
     fun exitDialog() {
         AlertDialog.Builder(this).setTitle("Exit").setMessage("Exit app?").setPositiveButton("Yes") { _, _ -> finish() }.setNegativeButton("No", null).show()
@@ -86,99 +97,149 @@ class MainActivity : AppCompatActivity() {
 
     fun showWelcome() {
         currentScreen = "welcome"
-        val r = FrameLayout(this).apply { setBackgroundColor(ThemeHelper.dark) }
-        val c = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(this@MainActivity, 24), dp(this@MainActivity, 24), dp(this@MainActivity, 24), dp(this@MainActivity, 20)) }
-        c.addView(ImageView(this).apply { setImageResource(R.drawable.meshlink_logo) }, LinearLayout.LayoutParams(dp(this, 120), dp(this, 120)))
-        c.addView(text(this, getString(R.string.app_brand), 30f, ThemeHelper.mint).apply { typeface = Typeface.DEFAULT_BOLD })
-        c.addView(text(this, getString(R.string.welcome_subtitle), 15f, ThemeHelper.gray))
-        c.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
-        c.addView(text(this, getString(R.string.welcome_stay), 19f))
-        val b = Button(this).apply {
-            text = getString(R.string.get_started); textSize = 18f; isAllCaps = false; setTextColor(ThemeHelper.dark)
-            background = GradientDrawable().apply { setColor(ThemeHelper.mint); cornerRadius = dp(this@MainActivity, 18).toFloat() }
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        val artwork = ImageView(this).apply {
+            setImageResource(R.drawable.welcome_community)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            contentDescription = getString(R.string.welcome_subtitle)
+        }
+        root.addView(artwork, FrameLayout.LayoutParams(-1, -1))
+        root.addView(View(this).apply {
+            setBackgroundColor(Color.argb(155, 0, 0, 0))
+        }, FrameLayout.LayoutParams(-1, -1))
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(this@MainActivity, 26), dp(this@MainActivity, 36),
+                dp(this@MainActivity, 26), dp(this@MainActivity, 28))
+        }
+        content.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        content.addView(ImageView(this).apply {
+            setImageResource(R.drawable.meshlink_logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = getString(R.string.app_brand)
+        }, LinearLayout.LayoutParams(dp(this, 148), dp(this, 148)))
+        content.addView(text(this, getString(R.string.app_brand), 32f, ThemeHelper.mint).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(this@MainActivity, 8), 0, dp(this@MainActivity, 2))
+        })
+        content.addView(text(this, getString(R.string.app_subtitle), 13f, Color.WHITE))
+        content.addView(text(this, getString(R.string.welcome_subtitle), 15f, Color.WHITE).apply {
+            setPadding(0, dp(this@MainActivity, 12), 0, 0)
+        })
+        content.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        content.addView(text(this, getString(R.string.welcome_stay), 19f, Color.WHITE))
+        val button = Button(this).apply {
+            text = getString(R.string.get_started)
+            textSize = 17f
+            isAllCaps = false
+            setTextColor(ThemeHelper.dark)
+            typeface = Typeface.DEFAULT_BOLD
+            background = GradientDrawable().apply {
+                setColor(ThemeHelper.mint)
+                cornerRadius = dp(this@MainActivity, 18).toFloat()
+            }
             setOnClickListener { sound.click(); showMainMenu() }
         }
-        c.addView(b, LinearLayout.LayoutParams(-1, dp(this, 56)).apply { topMargin = dp(this@MainActivity, 18) })
-        c.addView(text(this, getString(R.string.just_nothing), 13f, ThemeHelper.mint).apply { setPadding(0, dp(this@MainActivity, 20), 0, 0) })
-        r.addView(c, FrameLayout.LayoutParams(-1, -1)); setScreen(r)
+        content.addView(button, LinearLayout.LayoutParams(-1, dp(this, 56)).apply {
+            topMargin = dp(this@MainActivity, 18)
+        })
+        content.addView(text(this, getString(R.string.just_nothing), 12f, ThemeHelper.mint).apply {
+            setPadding(0, dp(this@MainActivity, 18), 0, 0)
+        })
+        root.addView(content, FrameLayout.LayoutParams(-1, -1))
+        setScreen(root)
     }
 
     fun showMainMenu() {
-    currentScreen = "home"
-    val r = root(this)
-    val c = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
-        setPadding(dp(this@MainActivity, 12), dp(this@MainActivity, 10), dp(this@MainActivity, 12), dp(this@MainActivity, 10))
-    }
+        currentScreen = "home"
+        val root = root(this)
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(this@MainActivity, 8), dp(this@MainActivity, 8),
+                dp(this@MainActivity, 8), dp(this@MainActivity, 14))
+        }
+        header.addView(ImageView(this).apply {
+            setImageResource(R.drawable.meshlink_logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }, LinearLayout.LayoutParams(dp(this, 62), dp(this, 62)))
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
+        brand.addView(text(this, getString(R.string.app_brand), 23f, ThemeHelper.mint).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.START
+        })
+        brand.addView(text(this, getString(R.string.tagline), 11f, ThemeHelper.gray).apply {
+            gravity = Gravity.START
+        })
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(header)
 
-    c.addView(ImageView(this).apply { setImageResource(R.drawable.meshlink_logo) },
-        LinearLayout.LayoutParams(dp(this, 82), dp(this, 82)))
-    c.addView(text(this, getString(R.string.app_brand), 24f, ThemeHelper.mint).apply { typeface = Typeface.DEFAULT_BOLD })
-    c.addView(text(this, getString(R.string.tagline), 12f, ThemeHelper.gray).apply {
-        setPadding(0, dp(this@MainActivity, 2), 0, dp(this@MainActivity, 8))
-    })
-
-    // Spacer 1 — Grid ကို အလယ်ရောက်စေဖို့
-    c.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
-
-    val items = listOf(
-        Triple("Home", R.drawable.ic_nav_home) { showMainMenu() },
-        Triple(getString(R.string.menu_chat), R.drawable.ic_nav_chat) { showChat() },
-        Triple("Radar", R.drawable.ic_nav_radar) { showRadar() },
-        Triple(getString(R.string.menu_settings), R.drawable.ic_nav_settings) { showSettings() },
-        Triple(getString(R.string.menu_contacts), R.drawable.ic_nav_contacts) { showContacts() },
-        Triple(getString(R.string.menu_wifi), R.drawable.ic_nav_wifi) { showWifi() },
-        Triple(getString(R.string.menu_mesh), R.drawable.ic_nav_mesh) { showMesh() },
-        Triple(getString(R.string.menu_about), R.drawable.ic_nav_about) { showAbout() }
-    )
-
-    val cardH = (resources.displayMetrics.heightPixels * 0.135).toInt()
-    var row: LinearLayout? = null
-    items.forEachIndexed { idx, item ->
-        if (idx % 4 == 0) {
-            row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                weightSum = 4f
+        val menuScroll = ScrollView(this).apply { isFillViewport = false }
+        val menu = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(this@MainActivity, 4), dp(this@MainActivity, 2),
+                dp(this@MainActivity, 4), dp(this@MainActivity, 8))
+        }
+        val items = listOf(
+            Triple(getString(R.string.menu_chat), R.drawable.ic_nav_chat) { showChat() },
+            Triple("Radar", R.drawable.ic_nav_radar) { showRadar() },
+            Triple(getString(R.string.menu_wifi), R.drawable.ic_nav_wifi) { showWifi() },
+            Triple(getString(R.string.menu_mesh), R.drawable.ic_nav_mesh) { showMesh() },
+            Triple(getString(R.string.menu_contacts), R.drawable.ic_nav_contacts) { showContacts() },
+            Triple(getString(R.string.menu_settings), R.drawable.ic_nav_settings) { showSettings() },
+            Triple(getString(R.string.menu_about), R.drawable.ic_nav_about) { showAbout() }
+        )
+        var currentRow: LinearLayout? = null
+        items.forEachIndexed { index, item ->
+            if (index % 2 == 0) {
+                currentRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    weightSum = 2f
+                }
+                menu.addView(currentRow, LinearLayout.LayoutParams(-1, dp(this, 92)).apply {
+                    bottomMargin = dp(this@MainActivity, 10)
+                })
             }
-            c.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = dp(this@MainActivity, 6)
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(this@MainActivity, 14), dp(this@MainActivity, 10),
+                    dp(this@MainActivity, 10), dp(this@MainActivity, 10))
+                background = GradientDrawable().apply {
+                    setColor(ThemeHelper.panel)
+                    cornerRadius = dp(this@MainActivity, 18).toFloat()
+                    setStroke(dp(this@MainActivity, 1), Color.argb(105, 0, 230, 190))
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { sound.click(); item.third.invoke() }
+            }
+            card.addView(ImageView(this).apply {
+                setImageResource(item.second)
+                setColorFilter(ThemeHelper.mint)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }, LinearLayout.LayoutParams(dp(this, 30), dp(this, 30)))
+            card.addView(text(this, item.first, 12f, Color.WHITE).apply {
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                maxLines = 2
+                setPadding(dp(this@MainActivity, 10), 0, 0, 0)
+                typeface = Typeface.DEFAULT_BOLD
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            currentRow?.addView(card, LinearLayout.LayoutParams(0, -1, 1f).apply {
+                if (index % 2 == 0) marginEnd = dp(this@MainActivity, 6)
+                else marginStart = dp(this@MainActivity, 6)
             })
         }
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(this@MainActivity, 2), dp(this@MainActivity, 6), dp(this@MainActivity, 2), dp(this@MainActivity, 6))
-            background = GradientDrawable().apply {
-                setColor(ThemeHelper.panel)
-                cornerRadius = dp(this@MainActivity, 14).toFloat()
-                setStroke(dp(this@MainActivity, 1), Color.argb(90, 0, 230, 190))
-            }
-            setOnClickListener { sound.click(); item.third.invoke() }
-        }
-        card.addView(ImageView(this).apply {
-            setImageResource(item.second)
-            setColorFilter(ThemeHelper.mint)
-        }, LinearLayout.LayoutParams(dp(this, 26), dp(this, 26)))
-        card.addView(text(this, item.first, 10f).apply {
-            setPadding(0, dp(this@MainActivity, 4), 0, 0)
-            maxLines = 2
+        menuScroll.addView(menu)
+        root.addView(menuScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(text(this, getString(R.string.just_nothing), 11f, ThemeHelper.mint).apply {
+            setPadding(0, dp(this@MainActivity, 8), 0, dp(this@MainActivity, 4))
         })
-        row?.addView(card, LinearLayout.LayoutParams(0, cardH, 1f).apply {
-            marginEnd = if (idx % 4 == 3) 0 else dp(this@MainActivity, 6)
-        })
+        setScreen(root)
     }
 
-    // Spacer 2 — Footer ကို အောက်ဆုံးပို့ဖို့
-    c.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
-
-    c.addView(text(this, getString(R.string.just_nothing), 12f, ThemeHelper.mint).apply {
-        setPadding(0, dp(this@MainActivity, 6), 0, dp(this@MainActivity, 4))
-    })
-
-    r.addView(c, LinearLayout.LayoutParams(-1, -1))
-    setScreen(r)
-    }
     fun showChat() {
         currentScreen = "chat"
         val r = root(this); r.addView(text(this, getString(R.string.bt_title), 22f, ThemeHelper.mint).apply { typeface = Typeface.DEFAULT_BOLD })
@@ -210,7 +271,7 @@ class MainActivity : AppCompatActivity() {
         aRow.addView(btn(this, "📷 Image") { pickImg.launch("image/*") }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 42), 1f).apply { rightMargin = dp(this@MainActivity, 4) })
         aRow.addView(btn(this, "Clear") { messages?.removeAllViews(); history.clear(); ChatStorage.clear(this) }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 42), 1f).apply { leftMargin = dp(this@MainActivity, 4) })
         r.addView(aRow); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 42))
-        setScreen(r); checkPerms()
+        setScreen(r); checkPerms(false)
     }
 
     fun showDevices() { deviceList?.removeAllViews(); try { adapter?.bondedDevices?.forEach { d -> deviceList?.addView(btn(this, d.name ?: d.address) { connectDev(d) }, params(this, 40)) } } catch (_: Exception) {} }
@@ -263,7 +324,7 @@ class MainActivity : AppCompatActivity() {
         radarList = LinearLayout(this); r.addView(ScrollView(this).apply { addView(radarList) }, LinearLayout.LayoutParams(-1, 0, 1f))
         r.addView(btn(this, "Start Scan") { radar.start(adapter) }, params(this, 44))
         r.addView(btn(this, "Stop Scan") { radar.stop(adapter) }, params(this, 44))
-        r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44)); setScreen(r)
+        r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44)); setScreen(r); checkPerms(true)
     }
     fun addRadar(n: String, a: String, t: String) { radarList?.addView(text(this, "$n ($t)\n$a", 12f)) }
 
@@ -277,7 +338,7 @@ class MainActivity : AppCompatActivity() {
         }, params(this, 44))
         r.addView(btn(this, "Host Socket") { wifiSocket?.close(); wifiSocket = WifiSocketHelper({ onLine(it) }, { m -> runOnUiThread { st.text = m } }); wifiSocket?.host() }, params(this, 44))
         r.addView(btn(this, "Client Socket") { wifiHelper.info { i -> val ip = i?.groupOwnerAddress?.hostAddress; runOnUiThread { if (ip != null) { wifiSocket?.close(); wifiSocket = WifiSocketHelper({ onLine(it) }, { m -> runOnUiThread { st.text = m } }); wifiSocket?.client(ip) } else st.text = "No IP" } } }, params(this, 44))
-        r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44)); setScreen(r)
+        r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44)); setScreen(r); checkPerms(true)
     }
 
     fun showMesh() { currentScreen = "mesh"; val r = root(this); r.addView(text(this, "Mesh", 24f, ThemeHelper.mint)); r.addView(text(this, "2-Hop Relay | TTL=2\nLoop Guard: ON", 15f, ThemeHelper.gray)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46)); setScreen(r) }
