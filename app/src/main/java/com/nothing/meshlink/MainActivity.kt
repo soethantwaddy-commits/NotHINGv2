@@ -64,6 +64,24 @@ class MainActivity : AppCompatActivity() {
         hideSys(); showWelcome()
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::wifiHelper.isInitialized) wifiHelper.register()
+    }
+
+    override fun onPause() {
+        if (::wifiHelper.isInitialized) wifiHelper.unregister()
+        if (::radar.isInitialized) radar.stop(adapter)
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        try { wifiSocket?.close() } catch (_: Exception) {}
+        try { btSocket?.close() } catch (_: Exception) {}
+        try { serverSocket?.close() } catch (_: Exception) {}
+        super.onDestroy()
+    }
+
     fun hideSys() {
         try {
             if (Build.VERSION.SDK_INT >= 30) window.insetsController?.let {
@@ -83,7 +101,7 @@ class MainActivity : AppCompatActivity() {
         if (includeWifi || Build.VERSION.SDK_INT < 31) {
             permissions.add(Manifest.permission.ACCESS_FINE_LOCATION)
         }
-        if (includeWifi && Build.VERSION.SDK_INT >= 33) {
+        if (includeWifi && Build.VERSION.SDK_INT >= 33 && applicationInfo.targetSdkVersion >= 33) {
             permissions.add(Manifest.permission.NEARBY_WIFI_DEVICES)
         }
         val missing = permissions.distinct().filter {
@@ -329,16 +347,88 @@ class MainActivity : AppCompatActivity() {
     fun addRadar(n: String, a: String, t: String) { radarList?.addView(text(this, "$n ($t)\n$a", 12f)) }
 
     fun showWifi() {
-        currentScreen = "wifi"; val r = root(this); r.addView(text(this, getString(R.string.wifi_title), 24f, ThemeHelper.mint))
-        val st = text(this, "Wi-Fi Direct", 13f, ThemeHelper.gray); r.addView(st)
-        val list = LinearLayout(this); r.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        r.addView(btn(this, "Discover") {
-            wifiHelper.discover { m -> runOnUiThread { st.text = m } }
-            wifiHelper.peers { ps -> runOnUiThread { list.removeAllViews(); ps.forEach { p -> list.addView(btn(this, "${p.deviceName}") { wifiHelper.connect(p) { m -> runOnUiThread { st.text = m } } }, params(this, 40)) } } }
-        }, params(this, 44))
-        r.addView(btn(this, "Host Socket") { wifiSocket?.close(); wifiSocket = WifiSocketHelper({ onLine(it) }, { m -> runOnUiThread { st.text = m } }); wifiSocket?.host() }, params(this, 44))
-        r.addView(btn(this, "Client Socket") { wifiHelper.info { i -> val ip = i?.groupOwnerAddress?.hostAddress; runOnUiThread { if (ip != null) { wifiSocket?.close(); wifiSocket = WifiSocketHelper({ onLine(it) }, { m -> runOnUiThread { st.text = m } }); wifiSocket?.client(ip) } else st.text = "No IP" } } }, params(this, 44))
-        r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44)); setScreen(r); checkPerms(true)
+        currentScreen = "wifi"
+        val root = root(this)
+        root.addView(text(this, getString(R.string.wifi_title), 24f, ThemeHelper.mint))
+        val statusView = text(this, "Wi-Fi Direct • Ready", 13f, ThemeHelper.gray)
+        root.addView(statusView)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(ScrollView(this).apply { addView(list) },
+            LinearLayout.LayoutParams(-1, 0, 1f))
+
+        wifiHelper.onPeersChanged = { devices ->
+            runOnUiThread {
+                if (currentScreen != "wifi") return@runOnUiThread
+                list.removeAllViews()
+                if (devices.isEmpty()) {
+                    list.addView(text(this, "No devices found yet", 13f, ThemeHelper.gray))
+                } else {
+                    devices.forEach { device ->
+                        val name = device.deviceName?.takeIf { it.isNotBlank() }
+                            ?: device.deviceAddress
+                        list.addView(btn(this, name) {
+                            statusView.text = "Connecting to $name…"
+                            wifiHelper.connect(device) { message ->
+                                runOnUiThread { statusView.text = message }
+                            }
+                        }, params(this, 48))
+                    }
+                }
+            }
+        }
+        wifiHelper.onConnectionChanged = { info ->
+            runOnUiThread {
+                if (info?.groupFormed == true) {
+                    val role = if (info.isGroupOwner) "Group owner" else "Connected peer"
+                    statusView.text = "$role • Wi-Fi Direct connected"
+                } else {
+                    statusView.text = "Wi-Fi Direct • Not connected"
+                }
+            }
+        }
+        wifiHelper.onStateChanged = { enabled ->
+            runOnUiThread {
+                statusView.text = if (enabled) "Wi-Fi Direct • Ready" else "Wi-Fi Direct is disabled"
+            }
+        }
+
+        root.addView(btn(this, "Discover nearby devices") {
+            checkPerms(true)
+            list.removeAllViews()
+            statusView.text = "Searching…"
+            wifiHelper.discover { message -> runOnUiThread { statusView.text = message } }
+            wifiHelper.peers { devices -> wifiHelper.onPeersChanged?.invoke(devices) }
+        }, params(this, 46))
+        root.addView(btn(this, "Host Wi-Fi chat") {
+            wifiSocket?.close()
+            wifiSocket = WifiSocketHelper({ onLine(it) }, { message ->
+                runOnUiThread { statusView.text = message }
+            })
+            wifiSocket?.host()
+        }, params(this, 46))
+        root.addView(btn(this, "Join Wi-Fi chat") {
+            wifiHelper.info { info ->
+                val ip = info?.groupOwnerAddress?.hostAddress
+                runOnUiThread {
+                    if (ip.isNullOrBlank()) {
+                        statusView.text = "Connect with a Wi-Fi Direct device first"
+                    } else {
+                        wifiSocket?.close()
+                        wifiSocket = WifiSocketHelper({ onLine(it) }, { message ->
+                            runOnUiThread { statusView.text = message }
+                        })
+                        wifiSocket?.client(ip)
+                    }
+                }
+            }
+        }, params(this, 46))
+        root.addView(btn(this, "Disconnect Wi-Fi Direct") {
+            wifiHelper.disconnect { message -> runOnUiThread { statusView.text = message } }
+            wifiSocket?.close()
+        }, params(this, 46))
+        root.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44))
+        setScreen(root)
+        checkPerms(true)
     }
 
     fun showMesh() { currentScreen = "mesh"; val r = root(this); r.addView(text(this, "Mesh", 24f, ThemeHelper.mint)); r.addView(text(this, "2-Hop Relay | TTL=2\nLoop Guard: ON", 15f, ThemeHelper.gray)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46)); setScreen(r) }
