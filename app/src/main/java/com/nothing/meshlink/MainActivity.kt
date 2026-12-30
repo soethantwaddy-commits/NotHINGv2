@@ -414,7 +414,7 @@ class MainActivity : AppCompatActivity() {
     fun sendText(t: String) {
         if (t.isEmpty()) return
         val quote = replyQuote
-        val outgoing = if (quote.isNullOrBlank()) t else "↪ $quote\\n$t"
+        val outgoing = if (quote.isNullOrBlank()) t else "↪ $quote\n$t"
         sendRaw("MSG|$outgoing")
         addBubble(outgoing, true, true)
         replyQuote = null
