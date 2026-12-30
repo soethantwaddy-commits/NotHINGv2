@@ -521,7 +521,10 @@ class MainActivity : AppCompatActivity() {
     fun flushOutbox() {
         if (btPeers.isEmpty() && (wifiSocket?.peerCount() ?: 0) == 0) return
         val pending = MeshOutbox.pending(this)
-        pending.forEach { sendPacket(it) }
+        pending.forEach { packet ->
+            MeshHelper.parse(packet)?.let { MeshHelper.fresh(it[1]) }
+            sendPacket(packet)
+        }
         if (pending.isNotEmpty()) {
             runOnUiThread { status?.text = "Sending ${pending.size} queued message(s)…" }
         }
