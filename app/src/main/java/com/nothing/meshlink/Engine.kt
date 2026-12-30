@@ -11,6 +11,7 @@ import android.content.IntentFilter
 import kotlin.math.ceil
 import java.util.concurrent.ConcurrentHashMap
 import java.io.RandomAccessFile
+import java.io.FileOutputStream
 import java.io.File
 import android.provider.OpenableColumns
 import android.database.Cursor
@@ -467,10 +468,21 @@ class FileTransferManager(
     private val incoming = ConcurrentHashMap<String, Incoming>()
 
     fun send(uri: Uri, sendPacket: (String) -> Unit) = thread(name = "mesh-file-send") {
+        var temporaryCopy: File? = null
         try {
             val name = displayName(uri).ifBlank { "shared_file" }
-            val size = fileSize(uri)
-            if (size < 0 || size > MAX_FILE_BYTES) {
+            var sourceUri = uri
+            var size = fileSize(uri)
+            if (size < 0) {
+                temporaryCopy = copyToCache(uri)
+                if (temporaryCopy == null) {
+                    onStatus("Unable to read the selected file")
+                    return@thread
+                }
+                sourceUri = Uri.fromFile(temporaryCopy)
+                size = temporaryCopy.length()
+            }
+            if (size > MAX_FILE_BYTES) {
                 onStatus("File must be smaller than 100 MB")
                 return@thread
             }
@@ -478,7 +490,7 @@ class FileTransferManager(
             val chunkCount = ceil(size.toDouble() / CHUNK_BYTES).toInt()
             val encodedName = Base64.encodeToString(name.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
             sendPacket("FILE_BEGIN|$transferId|$encodedName|$size|$chunkCount|$CHUNK_BYTES")
-            ctx.contentResolver.openInputStream(uri)?.use { input ->
+            ctx.contentResolver.openInputStream(sourceUri)?.use { input ->
                 val buffer = ByteArray(CHUNK_BYTES)
                 var index = 0
                 while (index < chunkCount) {
@@ -492,7 +504,9 @@ class FileTransferManager(
                     val encoded = Base64.encodeToString(buffer.copyOf(count), Base64.NO_WRAP)
                     sendPacket("FILE_PART|$transferId|$index|$encoded")
                     index++
-                    if (index % 32 == 0 || index == chunkCount) onStatus("Sending $name • $index/$chunkCount")
+                    if (index % 32 == 0 || index == chunkCount) {
+                        onStatus("Sending $name • $index/$chunkCount")
+                    }
                 }
                 if (index == chunkCount) {
                     sendPacket("FILE_END|$transferId")
@@ -503,6 +517,35 @@ class FileTransferManager(
             } ?: onStatus("Unable to open selected file")
         } catch (e: Exception) {
             onStatus("File transfer failed: ${e.message ?: "unknown"}")
+        } finally {
+            temporaryCopy?.delete()
+        }
+    }
+
+    private fun copyToCache(uri: Uri): File? {
+        val temp = File(ctx.cacheDir, "mesh_upload_${UUID.randomUUID()}.tmp")
+        return try {
+            val input = ctx.contentResolver.openInputStream(uri) ?: return null
+            input.use { source ->
+                FileOutputStream(temp).use { output ->
+                    val buffer = ByteArray(16 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > MAX_FILE_BYTES) {
+                            temp.delete()
+                            return null
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+            temp
+        } catch (_: Exception) {
+            temp.delete()
+            null
         }
     }
 
