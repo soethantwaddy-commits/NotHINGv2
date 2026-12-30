@@ -20,6 +20,8 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.widget.*
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 import java.io.IOException
 import java.util.UUID
 import kotlin.concurrent.thread
@@ -65,24 +67,24 @@ class MainActivity : Activity() {
     // ================= FULL SCREEN =================
 
     private fun hideSystemUI() {
-    try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.insetsController?.let {
-                it.hide(WindowInsets.Type.systemBars())
-                it.systemBarsBehavior =
-                    WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                window.insetsController?.let {
+                    it.hide(WindowInsets.Type.systemBars())
+                    it.systemBarsBehavior =
+                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility =
+                    (View.SYSTEM_UI_FLAG_FULLSCREEN
+                        or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
             }
-        } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility =
-                (View.SYSTEM_UI_FLAG_FULLSCREEN
-                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                    or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
+        } catch (e: Exception) {
+            // Full screen မရလည်း app crash မဖြစ်စေရ
         }
-    } catch (e: Exception) {
-        // Full screen မရလည်း app crash မဖြစ်စေရ
-    }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -152,6 +154,17 @@ class MainActivity : Activity() {
         hideSystemUI()
     }
 
+    // ================= LANGUAGE =================
+
+    private fun setLanguage(langTag: String) {
+        getSharedPreferences("lang_prefs", Context.MODE_PRIVATE)
+            .edit().putString("app_lang", langTag).apply()
+        AppCompatDelegate.setApplicationLocales(
+            LocaleListCompat.forLanguageTags(langTag)
+        )
+        recreate()
+    }
+
     // ================= WELCOME SCREEN =================
 
     private fun showWelcome() {
@@ -199,19 +212,19 @@ class MainActivity : Activity() {
 
         content.addView(logo, LinearLayout.LayoutParams(dp(80), dp(80)))
 
-        val title = makeText("Welcome", 28f)
+        val title = makeText(getString(R.string.welcome_title), 28f)
         title.setTypeface(null, Typeface.BOLD)
         content.addView(title)
 
-        val subtitle = makeText("Welcome to the NotHING Community", 16f)
+        val subtitle = makeText(getString(R.string.welcome_subtitle), 16f)
         subtitle.setPadding(0, dp(8), 0, dp(8))
         content.addView(subtitle)
 
         content.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
-        content.addView(makeText("Let's Stay Connected", 19f))
+        content.addView(makeText(getString(R.string.welcome_stay), 19f))
 
         val start = Button(this).apply {
-            text = "Get Started"
+            text = getString(R.string.get_started)
             textSize = 18f
             isAllCaps = false
             setTextColor(dark)
@@ -235,7 +248,7 @@ class MainActivity : Activity() {
             }
         )
 
-        val footer = makeText("JUST NotHING", 14f)
+        val footer = makeText(getString(R.string.just_nothing), 14f)
         footer.setPadding(0, dp(22), 0, dp(8))
         content.addView(footer)
 
@@ -277,45 +290,45 @@ class MainActivity : Activity() {
         }
         content.addView(logo, LinearLayout.LayoutParams(dp(105), dp(105)))
 
-        val brand = makeText("NotHING", 28f, mint)
+        val brand = makeText(getString(R.string.app_brand), 28f, mint)
         brand.setTypeface(null, Typeface.BOLD)
         content.addView(brand)
 
-        content.addView(makeText("MeshLink", 23f))
+        content.addView(makeText(getString(R.string.app_subtitle), 23f))
 
-        val tagline = makeText("Stay Connected. Anywhere.", 14f, Color.LTGRAY)
+        val tagline = makeText(getString(R.string.tagline), 14f, Color.LTGRAY)
         tagline.setPadding(0, dp(8), 0, dp(25))
         content.addView(tagline)
 
         content.addView(
-            makeButton("Chat  •  Bluetooth") {
+            makeButton(getString(R.string.menu_chat)) {
                 showBluetoothUI()
                 checkPermissions()
             },
             buttonParams()
         )
         content.addView(
-            makeButton("Wi-Fi Direct") { showComingSoon("Wi-Fi Direct") },
+            makeButton(getString(R.string.menu_wifi)) { showComingSoon(getString(R.string.menu_wifi)) },
             buttonParams()
         )
         content.addView(
-            makeButton("Mesh Network") { showComingSoon("Mesh Network") },
+            makeButton(getString(R.string.menu_mesh)) { showComingSoon(getString(R.string.menu_mesh)) },
             buttonParams()
         )
         content.addView(
-            makeButton("Contacts") { showComingSoon("Contacts") },
+            makeButton(getString(R.string.menu_contacts)) { showComingSoon(getString(R.string.menu_contacts)) },
             buttonParams()
         )
         content.addView(
-            makeButton("Settings") { showSettings() },
+            makeButton(getString(R.string.menu_settings)) { showSettings() },
             buttonParams()
         )
         content.addView(
-            makeButton("About") { showAbout() },
+            makeButton(getString(R.string.menu_about)) { showAbout() },
             buttonParams()
         )
 
-        val footer = makeText("JUST NotHING", 13f, mint)
+        val footer = makeText(getString(R.string.just_nothing), 13f, mint)
         footer.setPadding(0, dp(24), 0, dp(10))
         content.addView(footer)
 
@@ -355,9 +368,57 @@ class MainActivity : Activity() {
     private fun showSettings() {
         val root = makeRoot()
 
-        val title = makeText("Settings", 27f, mint)
+        val title = makeText(getString(R.string.menu_settings), 27f, mint)
         title.setPadding(0, dp(20), 0, dp(25))
         root.addView(title)
+
+        val langLabel = makeText(getString(R.string.settings_language), 18f, Color.WHITE)
+        langLabel.setTypeface(null, Typeface.BOLD)
+        langLabel.setPadding(0, dp(10), 0, dp(12))
+        root.addView(langLabel)
+
+        val currentLang = getSharedPreferences("lang_prefs", Context.MODE_PRIVATE)
+            .getString("app_lang", "en-US") ?: "en-US"
+
+        val langRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+
+        val enBtn = makeButton(getString(R.string.lang_english)) {
+            setLanguage("en-US")
+        }
+        val myBtn = makeButton(getString(R.string.lang_burmese)) {
+            setLanguage("my")
+        }
+
+        if (currentLang == "en-US") {
+            enBtn.background = GradientDrawable().apply {
+                setColor(mint)
+                cornerRadius = dp(16).toFloat()
+            }
+            enBtn.setTextColor(dark)
+        } else {
+            myBtn.background = GradientDrawable().apply {
+                setColor(mint)
+                cornerRadius = dp(16).toFloat()
+            }
+            myBtn.setTextColor(dark)
+        }
+
+        langRow.addView(enBtn, LinearLayout.LayoutParams(0, dp(52), 1f).apply {
+            rightMargin = dp(8)
+        })
+        langRow.addView(myBtn, LinearLayout.LayoutParams(0, dp(52), 1f).apply {
+            leftMargin = dp(8)
+        })
+
+        root.addView(langRow, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            bottomMargin = dp(25)
+        })
 
         val info = makeText(
             """
@@ -386,11 +447,11 @@ class MainActivity : Activity() {
 
     private fun showAbout() {
         val root = makeRoot()
-        root.addView(makeText("About NotHING", 26f, mint))
+        root.addView(makeText(getString(R.string.menu_about) + " NotHING", 26f, mint))
 
         val info = makeText(
             "NotHING MeshLink\n\n" +
-                "Stay Connected. Anywhere.\n\n" +
+                getString(R.string.tagline) + "\n\n" +
                 "Developer: JUST NotHING",
             17f,
             Color.LTGRAY
@@ -450,7 +511,6 @@ class MainActivity : Activity() {
         root.addView(refreshButton, buttonParams())
         root.addView(deviceList)
 
-        // ScrollView must contain a single LinearLayout wrapper
         val messageWrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(messages)
@@ -602,109 +662,11 @@ class MainActivity : Activity() {
 
                 runOnUiThread { status.text = "Connected!" }
 
-                receiveMessages(accepted)
-            } catch (e: Exception) {
-                runOnUiThread {
-                    status.text = "Listen failed: ${e.message}"
-                }
+                            receiveMessages(accepted)
+        } catch (e: Exception) {
+            runOnUiThread {
+                status.text = "Listen failed: ${e.message}"
             }
         }
     }
-
-    // ================= CONNECT DEVICE =================
-
-    private fun connectDevice(device: BluetoothDevice) {
-        if (!hasPermission()) {
-            checkPermissions()
-            return
-        }
-
-        thread {
-            try {
-                adapter?.cancelDiscovery()
-
-                val newSocket =
-                    device.createRfcommSocketToServiceRecord(uuid)
-                newSocket.connect()
-                socket = newSocket
-
-                val deviceName = try {
-                    device.name ?: "Device"
-                } catch (_: SecurityException) {
-                    "Device"
-                }
-
-                runOnUiThread { status.text = "Connected to $deviceName" }
-                receiveMessages(newSocket)
-            } catch (e: Exception) {
-                runOnUiThread {
-                    status.text = "Connection failed: ${e.message}"
-                }
-            }
-        }
     }
-
-    // ================= SEND MESSAGE =================
-
-    private fun sendMessage() {
-        val message = input.text.toString().trim()
-        if (message.isEmpty()) return
-
-        val currentSocket = socket
-        if (currentSocket == null || !currentSocket.isConnected) {
-            status.text = "Connect to a device first"
-            return
-        }
-
-        thread {
-            try {
-                currentSocket.outputStream.write(
-                    (message + "\n").toByteArray(Charsets.UTF_8)
-                )
-                currentSocket.outputStream.flush()
-
-                runOnUiThread {
-                    messages.append("\nMe: $message")
-                    input.text.clear()
-                }
-            } catch (e: Exception) {
-                runOnUiThread { status.text = "Send failed" }
-            }
-        }
-    }
-
-    // ================= RECEIVE MESSAGE =================
-
-    private fun receiveMessages(currentSocket: BluetoothSocket) {
-        thread {
-            try {
-                val reader = currentSocket.inputStream.bufferedReader()
-
-                while (currentSocket.isConnected) {
-                    val message = reader.readLine() ?: break
-
-                    runOnUiThread {
-                        messages.append("\nFriend: $message")
-                    }
-                }
-
-                runOnUiThread { status.text = "Connection closed" }
-                        } catch (e: IOException) {
-                runOnUiThread {
-                    status.text = "Receive failed: ${e.message}"
-                }
-            }
-        }
-    }
-
-    // ================= CLEANUP =================
-
-    override fun onDestroy() {
-        super.onDestroy()
-        try {
-            socket?.close()
-            serverSocket?.close()
-        } catch (_: IOException) {
-        }
-    }
-}
