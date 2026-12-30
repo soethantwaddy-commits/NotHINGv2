@@ -122,6 +122,7 @@ class MainActivity : AppCompatActivity() {
     private fun withFeaturePermission(feature: String, action: () -> Unit) {
         val required = when (feature) {
             "bluetooth" -> if (Build.VERSION.SDK_INT >= 31) listOf(Manifest.permission.BLUETOOTH_CONNECT) else emptyList()
+            "camera" -> listOf(Manifest.permission.CAMERA)
             "radar" -> buildList {
                 if (Build.VERSION.SDK_INT >= 31) add(Manifest.permission.BLUETOOTH_SCAN)
                 if (Build.VERSION.SDK_INT <= 32) add(Manifest.permission.ACCESS_FINE_LOCATION)
@@ -135,8 +136,9 @@ class MainActivity : AppCompatActivity() {
         if (missing.isEmpty()) { action(); return }
         val purpose = when (feature) {
             "bluetooth" -> "Bluetooth permission is used to connect to a nearby paired device."
-            "radar" -> "Nearby-device and location permission (where required by Android) is used only while scanning for nearby Bluetooth devices."
-            else -> "Nearby Wi-Fi permission is used to discover and connect to nearby Wi-Fi Direct devices."
+            "radar" -> "NEARBY-DEVICE AND LOCATION PERMISSION (WHERE REQUIRED BY ANDROID) IS USED ONLY WHILE SCANNING FOR NEARBY BLUETOOTH DEVICES."
+            "camera" -> "CAMERA PERMISSION IS USED ONLY TO SCAN A BUDDY QR CODE."
+            else -> "NEARBY WI-FI PERMISSION IS USED TO DISCOVER AND CONNECT TO NEARBY WI-FI DIRECT DEVICES."
         }
         AlertDialog.Builder(this).setTitle("PERMISSION NEEDED")
             .setMessage("$purpose You can deny it; the related feature will remain unavailable.")
@@ -703,7 +705,7 @@ This policy describes the current implementation and is not a legal guarantee. R
         } catch (_: Exception) { null }
         if (qr != null) r.addView(ImageView(this).apply { setImageBitmap(qr) },
             LinearLayout.LayoutParams(dp(this, 220), dp(this, 220)))
-        r.addView(text(this, "Your ID identifies this offline profile. Bluetooth or Wi-Fi Direct proximity is still required to communicate.", 12f, ThemeHelper.gray))
+        r.addView(text(this, "YOUR ID IDENTIFIES THIS OFFLINE PROFILE. BLUETOOTH OR WI-FI DIRECT PROXIMITY IS STILL REQUIRED TO COMMUNICATE.", 12f, ThemeHelper.gray))
         r.addView(btn(this, "EDIT PROFILE NAME") {
             val edit = EditText(this).apply { setTextColor(Color.WHITE); setText(name); hint = "Display name" }
             AlertDialog.Builder(this).setTitle("EDIT PROFILE").setView(edit)
@@ -717,6 +719,13 @@ This policy describes the current implementation and is not a legal guarantee. R
             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("NotHING User ID", id))
             Toast.makeText(this, "USER ID COPIED", Toast.LENGTH_SHORT).show()
         }, params(this, 44))
+        r.addView(btn(this, "SHARE USER ID") {
+            val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(android.content.Intent.EXTRA_TEXT, "NotHING MeshLink USER ID: $id")
+            }
+            startActivity(android.content.Intent.createChooser(share, "SHARE USER ID"))
+        }, params(this, 44))
         r.addView(btn(this, "ADD BUDDY BY ID") { showAddBuddyByIdDialog() }, params(this, 44))
         r.addView(btn(this, "SCAN BUDDY QR") { launchBuddyScanner() }, params(this, 44))
         r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44))
@@ -724,8 +733,10 @@ This policy describes the current implementation and is not a legal guarantee. R
     }
 
     private fun launchBuddyScanner() {
-        qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-            .setPrompt("Scan a NotHING User QR code").setBeepEnabled(false).setOrientationLocked(false))
+        withFeaturePermission("camera") {
+            qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                .setPrompt("SCAN A NotHING USER QR CODE").setBeepEnabled(false).setOrientationLocked(false))
+        }
     }
 
     private fun showAddBuddyByIdDialog() {
@@ -928,7 +939,7 @@ This policy describes the current implementation and is not a legal guarantee. R
 
             val points = ArrayList<Pair<Float, Float>>()
             for (i in 0 until nodes) {
-                val angle = (Math.PI * 2.0 * i / phones) - Math.PI / 2.0 + progress * Math.PI * 2.0
+                val angle = (Math.PI * 2.0 * i / nodes) - Math.PI / 2.0 + progress * Math.PI * 2.0
                 val x = cx + kotlin.math.cos(angle).toFloat() * radius
                 val y = cy + kotlin.math.sin(angle).toFloat() * radius * 0.72f
                 points.add(Pair(x, y))
