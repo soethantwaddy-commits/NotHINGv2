@@ -10,7 +10,8 @@
     <string name="app_brand">NotHING</string>
     <string name="app_subtitle">MeshLink</string>
     <string name="tagline">Stay Connected. Anywhere.</string>
-    <string name="menu_chat">Chat  •  Bluetooth</string>
+
+    <string name="menu_chat">Chat • Bluetooth</string>
     <string name="menu_wifi">Wi-Fi Direct</string>
     <string name="menu_mesh">Mesh Network</string>
     <string name="menu_contacts">Contacts</string>
@@ -20,4 +21,25 @@
     <string name="settings_language">Language</string>
     <string name="lang_english">English (US)</string>
     <string name="lang_burmese">မြန်မာ</string>
+
+    <string name="coming_soon">Coming Soon</string>
+    <string name="back_menu">Back to Main Menu</string>
+    <string name="bt_title">Bluetooth &amp; Chat</string>
+    <string name="bt_status_default">Bluetooth not connected</string>
+    <string name="bt_listen">Listen</string>
+    <string name="bt_find">Find Paired Devices</string>
+    <string name="bt_send">Send Message</string>
+    <string name="bt_hint">Type a message</string>
+    <string name="bt_chat_placeholder">Chat messages will appear here</string>
+    <string name="wifi_title">Wi-Fi Direct</string>
+    <string name="wifi_desc">Discover nearby Wi-Fi Direct devices.</string>
+    <string name="wifi_btn">Discover Peers</string>
+    <string name="mesh_title">Mesh Network</string>
+    <string name="mesh_desc">Connect multiple devices in a mesh.</string>
+    <string name="contacts_title">Contacts</string>
+    <string name="contacts_empty">No contacts yet</string>
+    <string name="contacts_add">Add Contact</string>
+    <string name="about_title">About NotHING</string>
+    <string name="about_desc">NotHING MeshLink\n\nStay Connected. Anywhere.\n\nDeveloper: JUST NotHING</string>
+    <string name="settings_info">NotHING MeshLink\n\nVersion 1.0.0\n\nDeveloper: JUST NotHING\n\nOffline communication project.</string>
 </resources>
