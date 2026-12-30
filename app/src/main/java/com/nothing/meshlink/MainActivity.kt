@@ -30,6 +30,7 @@ import java.io.BufferedReader
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
+import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
     val adapter: BluetoothAdapter? by lazy { (getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter }
@@ -51,14 +52,26 @@ class MainActivity : AppCompatActivity() {
     val history = mutableListOf<Pair<Boolean, String>>()
     lateinit var sound: SoundManager
     lateinit var wifiHelper: WifiDirectHelper
+    lateinit var fileTransfer: FileTransferManager
+    private val packetExecutor = Executors.newSingleThreadExecutor()
     val prefs by lazy { getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE) }
     val radar by lazy { RadarScan(this, { n, a, t -> runOnUiThread { addRadar(n, a, t) } }, { m -> runOnUiThread { radarStatus?.text = m } }) }
-    val pickImg = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? -> if (uri != null) sendImage(uri) }
+    val pickImg = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) sendImage(uri)
+    }
+    val pickFile = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null && ::fileTransfer.isInitialized) {
+            fileTransfer.send(uri) { payload -> sendRaw(payload) }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         sound = SoundManager(this); sound.enabled = prefs.getBoolean("sound_enabled", true)
         wifiHelper = WifiDirectHelper(this).also { it.init() }
+        fileTransfer = FileTransferManager(this, { message -> runOnUiThread { status?.text = message } }, { file ->
+            runOnUiThread { addBubble("📎 File received: ${file.name}", false, true) }
+        })
         history.addAll(ChatStorage.load(this))
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -84,6 +97,7 @@ class MainActivity : AppCompatActivity() {
         btPeers.toList().forEach { try { it.close() } catch (_: Exception) {} }; btPeers.clear()
         try { btSocket?.close() } catch (_: Exception) {}
         try { serverSocket?.close() } catch (_: Exception) {}
+        packetExecutor.shutdown()
         super.onDestroy()
     }
 
@@ -293,6 +307,10 @@ class MainActivity : AppCompatActivity() {
         val aRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         aRow.addView(btn(this, "📷 Image") { pickImg.launch("image/*") },
             LinearLayout.LayoutParams(0, dp(this@MainActivity, 42), 1f).apply { rightMargin = dp(this@MainActivity, 3) })
+        aRow.addView(btn(this, "File") { pickFile.launch("*/*") },
+            LinearLayout.LayoutParams(0, dp(this@MainActivity, 42), 1f).apply {
+                marginStart = dp(this@MainActivity, 3); marginEnd = dp(this@MainActivity, 3)
+            })
         aRow.addView(btn(this, "Search") { searchMessages() },
             LinearLayout.LayoutParams(0, dp(this@MainActivity, 42), 1f).apply {
                 marginStart = dp(this@MainActivity, 3); marginEnd = dp(this@MainActivity, 3)
@@ -486,6 +504,7 @@ class MainActivity : AppCompatActivity() {
                     handlePayload(packet[5], false)
                     if (currentScreen == "chat") flushPendingReadReceipts()
                 }
+                packet[5].startsWith("FILE_") -> handlePayload(packet[5], false)
                 else -> handlePayload(packet[5], false)
             }
         }
@@ -506,6 +525,7 @@ class MainActivity : AppCompatActivity() {
             decoded.startsWith("IMG|") -> addImgBubble(
                 ImageHelper.toBitmap(decoded.removePrefix("IMG|")), isMe, !isMe, decoded
             )
+            decoded.startsWith("FILE_") -> fileTransfer.receive(decoded)
         }
     }
 
