@@ -268,59 +268,38 @@ object MeshOutbox {
 
 object ImageHelper {
     fun toBase64(ctx: Context, uri: Uri, maxKb: Int = 100): String? = try {
-        val bmp = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: return null
-        val baos = ByteArrayOutputStream(); var q = 75
-        bmp.compress(Bitmap.CompressFormat.JPEG, q, baos)
-        while (baos.size() > maxKb * 1024 && q > 20) { baos.reset(); q -= 10; bmp.compress(Bitmap.CompressFormat.JPEG, q, baos) }
-        Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        ctx.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, bounds)
+        } ?: return null
+
+        var sampleSize = 1
+        val largestSide = maxOf(bounds.outWidth, bounds.outHeight)
+        while (largestSide / sampleSize > 1280) sampleSize *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val bitmap = ctx.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, options)
+        } ?: return null
+
+        try {
+            val output = ByteArrayOutputStream()
+            var quality = 78
+            bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)
+            while (output.size() > maxKb * 1024 && quality > 24) {
+                output.reset()
+                quality -= 8
+                bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)
+            }
+            Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+        } finally {
+            bitmap.recycle()
+        }
     } catch (_: Exception) { null }
+
     fun toBitmap(b64: String): Bitmap? = try {
-        val b = Base64.decode(b64, Base64.DEFAULT); BitmapFactory.decodeByteArray(b, 0, b.size)
+        val bytes = Base64.decode(b64, Base64.DEFAULT)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
     } catch (_: Exception) { null }
-}
-
-object MeshReceipts {
-    private const val KEY = "mesh_unread_receipts"
-
-    @Synchronized
-    fun recordIncoming(ctx: Context, messageId: String, senderId: String) {
-        val prefs = ctx.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
-        val entries = read(LocalVault.decrypt(prefs.getString(KEY, null)))
-        if (entries.none { it.optString("id") == messageId }) {
-            entries.add(JSONObject().put("id", messageId).put("sender", senderId))
-        }
-        while (entries.size > 200) entries.removeAt(0)
-        LocalVault.encrypt(JSONArray(entries).toString())?.let {
-            prefs.edit().putString(KEY, it).apply()
-        }
-    }
-
-    @Synchronized
-    fun unread(ctx: Context): List<Pair<String, String>> {
-        val prefs = ctx.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
-        return read(LocalVault.decrypt(prefs.getString(KEY, null)))
-            .map { Pair(it.optString("id"), it.optString("sender")) }
-    }
-
-    @Synchronized
-    fun markRead(ctx: Context, messageId: String) {
-        val prefs = ctx.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
-        val entries = read(LocalVault.decrypt(prefs.getString(KEY, null)))
-        entries.removeAll { it.optString("id") == messageId }
-        LocalVault.encrypt(JSONArray(entries).toString())?.let {
-            prefs.edit().putString(KEY, it).apply()
-        }
-    }
-
-    private fun read(raw: String?): MutableList<JSONObject> {
-        val entries = mutableListOf<JSONObject>()
-        if (raw.isNullOrBlank()) return entries
-        return try {
-            val array = JSONArray(raw)
-            for (index in 0 until array.length()) entries.add(array.getJSONObject(index))
-            entries
-        } catch (_: Exception) { entries }
-    }
 }
 
 object MeshHelper {
