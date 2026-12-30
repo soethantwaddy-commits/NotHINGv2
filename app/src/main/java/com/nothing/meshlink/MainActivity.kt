@@ -146,7 +146,7 @@ class MainActivity : AppCompatActivity() {
             text = "I AGREE TO ALL TERMS & PRIVACY POLICIES"; textSize = 12f
             setTextColor(Color.WHITE)
             buttonTintList = android.content.res.ColorStateList.valueOf(ThemeHelper.mint)
-            isChecked = prefs.getString("accepted_policy_version", "") == "1"
+            isChecked = prefs.getString("accepted_policy_version", "") == "2"
         }
         c.addView(btn(this, "READ ALL POLICIES") { showPolicyDialog() }, LinearLayout.LayoutParams(-1, dp(this, 42)))
         c.addView(agreement, LinearLayout.LayoutParams(-1, -2))
@@ -158,7 +158,7 @@ class MainActivity : AppCompatActivity() {
             agreement.setOnCheckedChangeListener { _, checked -> isEnabled = checked; alpha = if (checked) 1f else 0.48f }
             setOnClickListener {
                 if (!agreement.isChecked) return@setOnClickListener
-                prefs.edit().putString("accepted_policy_version", "1").apply()
+                prefs.edit().putString("accepted_policy_version", "2").apply()
                 sound.click(); showHomeDashboard()
             }
         }
@@ -182,7 +182,7 @@ PRIVACY POLICY
 2. Buddy names and chat history are stored in this app's private local preferences on this device.
 3. Bluetooth and nearby-device permissions support discovery and nearby communication. Wi-Fi Direct permissions support nearby Wi-Fi connections.
 4. Messages are transmitted to connected devices. End-to-end encryption is not currently promised; do not send information you would not want the recipient to see.
-5. This version does not provide cloud sync or in-app backup/restore. Uninstalling or clearing app data may remove local information.
+5. You can manually export and restore your buddies, recent chat history, and sound preference as a JSON backup file. Backup files are not encrypted by this app; keep them private and secure. No cloud sync is provided. Uninstalling or clearing app data may remove local information.
 6. No third-party analytics or advertising SDK is configured in this project version.
 7. Saved buddies and local chat history can be removed using the available in-app controls.
 
@@ -694,7 +694,7 @@ This policy describes the current implementation and is not a legal guarantee. R
         currentScreen = "data"
         val r = root(this)
         r.addView(text(this, "DATA MANAGEMENT", 23f, ThemeHelper.mint))
-        r.addView(text(this, "Export or restore your buddies and the latest 60 chat messages. Backup files stay under your control.", 13f, ThemeHelper.gray))
+        r.addView(text(this, "Export or restore your buddies, latest 60 chat messages, and sound preference. BACKUP JSON FILES ARE NOT ENCRYPTED — KEEP THEM PRIVATE.", 13f, ThemeHelper.gray))
         r.addView(btn(this, "BACK UP DATA") {
             backupLauncher.launch("NotHING-MeshLink-Backup.json")
         }, params(this, 48))
