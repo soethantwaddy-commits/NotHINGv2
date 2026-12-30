@@ -115,9 +115,13 @@ class MainActivity : Activity() {
         content.addView(subtitle)
 
         val picture = ImageView(this).apply {
-            setImageResource(R.drawable.welcome_community)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "Myanmar ethnic children community"
+    setImageResource(R.drawable.welcome_community)
+    scaleType = ImageView.ScaleType.FIT_CENTER
+    contentDescription = "Myanmar ethnic children community"
+
+    setOnClickListener {
+        showMainMenu()
+    }
         }
 
         content.addView(
