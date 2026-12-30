@@ -3,6 +3,7 @@ package com.nothing.meshlink
 import android.Manifest
 import android.bluetooth.*
 import android.content.Context
+import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.graphics.Canvas
 import android.graphics.Color
@@ -252,13 +253,14 @@ This policy describes the current implementation and is not a legal guarantee. R
         Triple(getString(R.string.menu_about), R.drawable.ic_nav_about) { showAbout() }
     )
 
-    val cardH = (resources.displayMetrics.heightPixels * 0.135).toInt()
+    val columns = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) 4 else 2
+    val cardH = dp(this, if (columns == 4) 76 else 84)
     var row: LinearLayout? = null
     items.forEachIndexed { idx, item ->
-        if (idx % 4 == 0) {
+        if (idx % columns == 0) {
             row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                weightSum = 4f
+                weightSum = columns.toFloat()
             }
             c.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
                 topMargin = dp(this@MainActivity, 6)
@@ -302,7 +304,7 @@ This policy describes the current implementation and is not a legal guarantee. R
             isFocusable = false
         })
         row?.addView(card, LinearLayout.LayoutParams(0, cardH, 1f).apply {
-            marginEnd = if (idx % 4 == 3) 0 else dp(this@MainActivity, 6)
+            marginEnd = if (idx % columns == columns - 1) 0 else dp(this@MainActivity, 6)
         })
         card.postDelayed({
             card.animate().alpha(1f).translationY(0f).setDuration(260L)
@@ -323,7 +325,7 @@ This policy describes the current implementation and is not a legal guarantee. R
     fun showChat() {
         currentScreen = "chat"
         val r = root(this); r.addView(text(this, getString(R.string.bt_title), 22f, ThemeHelper.mint).apply { typeface = Typeface.DEFAULT_BOLD })
-        status = text(this, "Not connected", 13f, ThemeHelper.gray); r.addView(status)
+        status = text(this, if (btSocket?.isConnected == true || wifiSocket?.isConnected() == true) "LINK READY" else "NOT CONNECTED", 13f, ThemeHelper.gray); r.addView(status)
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row1.addView(btn(this, "Listen BT") { startListen() }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 44), 1f).apply { rightMargin = dp(this@MainActivity, 4) })
         row1.addView(btn(this, "Paired BT") { showDevices() }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 44), 1f).apply { leftMargin = dp(this@MainActivity, 4) })
@@ -350,7 +352,16 @@ This policy describes the current implementation and is not a legal guarantee. R
         r.addView(inRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(this@MainActivity, 4) })
         val aRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         aRow.addView(btn(this, "📷 Image") { pickImg.launch("image/*") }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 42), 1f).apply { rightMargin = dp(this@MainActivity, 4) })
-        aRow.addView(btn(this, "Clear") { messages?.removeAllViews(); history.clear(); ChatStorage.clear(this) }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 42), 1f).apply { leftMargin = dp(this@MainActivity, 4) })
+        aRow.addView(btn(this, "CLEAR") {
+            AlertDialog.Builder(this).setTitle("CLEAR CHAT HISTORY?")
+                .setMessage("Remove all saved messages from this device?")
+                .setNegativeButton("CANCEL", null)
+                .setPositiveButton("CLEAR") { _, _ ->
+                    messages?.removeAllViews()
+                    history.clear()
+                    ChatStorage.clear(this)
+                }.show()
+        }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 42), 1f).apply { leftMargin = dp(this@MainActivity, 4) })
         r.addView(aRow); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 42))
         setScreen(r); checkPerms()
     }
@@ -447,8 +458,34 @@ This policy describes the current implementation and is not a legal guarantee. R
         }
     }
 
-    fun sendText(t: String) { if (t.isEmpty()) return; sendRaw("MSG|$t"); addBubble(t, true, true); input?.setText("") }
-    fun sendImage(uri: Uri) { val b64 = ImageHelper.toBase64(this, uri) ?: return; val p = "IMG|$b64"; sendRaw(p); addImgBubble(ImageHelper.toBitmap(b64), true, true, p) }
+    private fun hasActiveTransport(): Boolean = btSocket?.isConnected == true || wifiSocket?.isConnected() == true
+
+    fun sendText(t: String) {
+        if (t.isEmpty()) return
+        if (!hasActiveTransport()) {
+            status?.text = "NOT CONNECTED — MESSAGE NOT SENT"
+            Toast.makeText(this, "CONNECT TO A NEARBY DEVICE FIRST", Toast.LENGTH_SHORT).show()
+            return
+        }
+        sendRaw("MSG|$t")
+        addBubble(t, true, true)
+        input?.setText("")
+    }
+
+    fun sendImage(uri: Uri) {
+        if (!hasActiveTransport()) {
+            status?.text = "NOT CONNECTED — IMAGE NOT SENT"
+            Toast.makeText(this, "CONNECT TO A NEARBY DEVICE FIRST", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val b64 = ImageHelper.toBase64(this, uri) ?: run {
+            Toast.makeText(this, "IMAGE COULD NOT BE PREPARED", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val payload = "IMG|$b64"
+        sendRaw(payload)
+        addImgBubble(ImageHelper.toBitmap(b64), true, true, payload)
+    }
     fun sendRaw(payload: String) {
         val packet = MeshHelper.wrap(payload, 2)
         val parsed = MeshHelper.parse(packet) ?: return
