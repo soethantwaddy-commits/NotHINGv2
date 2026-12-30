@@ -10,14 +10,36 @@
     <string name="app_brand">NotHING</string>
     <string name="app_subtitle">MeshLink</string>
     <string name="tagline">နေရာမရွေး ချိတ်ဆက်ထားပါ</string>
-    <string name="menu_chat">ချတ်  •  ဘလူးတုသ်</string>
+
+    <string name="menu_chat">တော်ကီလွှတ် ဘလူးတုသ်</string>
     <string name="menu_wifi">Wi-Fi တိုက်ရိုက်</string>
     <string name="menu_mesh">မက်ရှ် ကွန်ရက်</string>
-    <string name="menu_contacts">ဆက်သွယ်ရန်စာရင်း</string>
+    <string name="menu_contacts">ဘော်ဒါစာရင်း</string>
     <string name="menu_settings">ဆက်တင်များ</string>
-    <string name="menu_about">အကြောင်း</string>
+    <string name="menu_about">appအကြောင်း</string>
 
     <string name="settings_language">ဘာသာစကား</string>
     <string name="lang_english">English (US)</string>
     <string name="lang_burmese">မြန်မာ</string>
+
+    <string name="coming_soon">မကြာမီ ရောက်လာမည်</string>
+    <string name="back_menu">ပင်မစာမျက်နှာသို့</string>
+    <string name="bt_title">ဘလူးတုသ် &amp; ချတ်</string>
+    <string name="bt_status_default">ဘလူးတုသ် မချိတ်ဆက်ရသေးပါ</string>
+    <string name="bt_listen">နားထောင်မည်</string>
+    <string name="bt_find">Pair လုပ်ထားသော စက်များရှာရန်</string>
+    <string name="bt_send">မက်ဆေ့ချ်ပို့ရန်</string>
+    <string name="bt_hint">မက်ဆေ့ချ်ရိုက်ပါ</string>
+    <string name="bt_chat_placeholder">ချတ်မက်ဆေ့ချ်များ ဤနေရာတွင် ပေါ်လာမည်</string>
+    <string name="wifi_title">Wi-Fi တိုက်ရိုက်</string>
+    <string name="wifi_desc">အနီးအနားရှိ Wi-Fi Direct စက်များကို ရှာပါ။</string>
+    <string name="wifi_btn">စက်များရှာရန်</string>
+    <string name="mesh_title">မက်ရှ် ကွန်ရက်</string>
+    <string name="mesh_desc">စက်များစွာကို မက်ရှ်ဖြင့် ချိတ်ဆက်ပါ။</string>
+    <string name="contacts_title">ဘော်ဒါစာရင်း</string>
+    <string name="contacts_empty">ဘော်ဒါစာရင်း မရှိသေးပါ</string>
+    <string name="contacts_add">ဘော်ဒါထည့်ရန်</string>
+    <string name="about_title">NotHING အကြောင်း</string>
+    <string name="about_desc">NotHING MeshLink\n\nနေရာမရွေး ချိတ်ဆက်ထားပါ\n\nဖန်တီးသူ: JUST NotHING</string>
+    <string name="settings_info">NotHING MeshLink\n\nဗားရှင်း 1.0.0\n\nဖန်တီးသူ: JUST NotHING\n\nအော့ဖ်လိုင်း ဆက်သွယ်ရေး ပရောဂျက်။</string>
 </resources>
