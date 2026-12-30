@@ -16,6 +16,8 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -42,6 +44,9 @@ class MainActivity : AppCompatActivity() {
     val adapter: BluetoothAdapter? by lazy { (getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter }
     val uuid = UUID.fromString("fa87c0d0-afac-11de-8a39-0800200c9a66")
     var btSocket: BluetoothSocket? = null
+    @Volatile private var reconnecting = false
+    @Volatile private var reconnectAttempts = 0
+    private val reconnectHandler = Handler(Looper.getMainLooper())
     var serverSocket: BluetoothServerSocket? = null
     var currentScreen = "welcome"
     var wifiSocket: WifiSocketHelper? = null
@@ -323,6 +328,7 @@ This policy describes the current implementation and is not a legal guarantee. R
         row1.addView(btn(this, "Listen BT") { startListen() }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 44), 1f).apply { rightMargin = dp(this@MainActivity, 4) })
         row1.addView(btn(this, "Paired BT") { showDevices() }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 44), 1f).apply { leftMargin = dp(this@MainActivity, 4) })
         r.addView(row1)
+        r.addView(btn(this, "RECONNECT LAST DEVICE") { reconnectLast() }, params(this, 40))
         deviceList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; r.addView(deviceList)
         messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         msgScroll = ScrollView(this).apply { addView(messages) }
@@ -350,9 +356,96 @@ This policy describes the current implementation and is not a legal guarantee. R
     }
 
     fun showDevices() { deviceList?.removeAllViews(); try { adapter?.bondedDevices?.forEach { d -> deviceList?.addView(btn(this, d.name ?: d.address) { connectDev(d) }, params(this, 40)) } } catch (_: Exception) {} }
-    fun startListen() = thread { try { serverSocket = adapter?.listenUsingRfcommWithServiceRecord("NotHING", uuid); runOnUiThread { status?.text = "Waiting BT…" }; val s = serverSocket!!.accept(); btSocket = s; runOnUiThread { status?.text = "BT Connected!" }; readBt(s) } catch (e: Exception) { runOnUiThread { status?.text = "Err: ${e.message}" } } }
-    fun connectDev(d: BluetoothDevice) = thread { try { val s = d.createRfcommSocketToServiceRecord(uuid); s.connect(); btSocket = s; runOnUiThread { status?.text = "BT: ${d.name}" }; readBt(s) } catch (e: Exception) { runOnUiThread { status?.text = "Fail: ${e.message}" } } }
-    fun readBt(s: BluetoothSocket) = thread { try { val r = BufferedReader(s.inputStream.bufferedReader()); while (s.isConnected) { val l = r.readLine() ?: break; onLine(l) } } catch (_: Exception) {} }
+    fun startListen() = thread {
+        try {
+            serverSocket = adapter?.listenUsingRfcommWithServiceRecord("NotHING", uuid)
+            runOnUiThread { status?.text = "WAITING FOR BLUETOOTH…" }
+            val s = serverSocket!!.accept()
+            btSocket = s
+            try {
+                prefs.edit().putString("last_bt_address", s.remoteDevice.address)
+                    .putString("last_bt_name", s.remoteDevice.name ?: s.remoteDevice.address).apply()
+            } catch (_: Exception) {}
+            reconnectAttempts = 0
+            runOnUiThread { status?.text = "BLUETOOTH CONNECTED" }
+            readBt(s)
+        } catch (e: Exception) {
+            runOnUiThread { status?.text = "CONNECTION ERROR: " + e.message }
+        }
+    }
+
+    fun connectDev(d: BluetoothDevice) {
+        try {
+            prefs.edit().putString("last_bt_address", d.address)
+                .putString("last_bt_name", d.name ?: d.address).apply()
+        } catch (_: Exception) {}
+        reconnectHandler.removeCallbacksAndMessages(null)
+        reconnectAttempts = 0
+        reconnecting = false
+        connectAddress(d.address, try { d.name ?: d.address } catch (_: Exception) { d.address }, false)
+    }
+
+    private fun reconnectLast() {
+        val address = prefs.getString("last_bt_address", null)
+        if (address.isNullOrBlank()) {
+            status?.text = "NO PREVIOUS DEVICE"
+            return
+        }
+        reconnectHandler.removeCallbacksAndMessages(null)
+        reconnectAttempts = 0
+        reconnecting = false
+        connectAddress(address, prefs.getString("last_bt_name", address) ?: address, true)
+    }
+
+    private fun connectAddress(address: String, label: String, automatic: Boolean) = thread {
+        try {
+            val device = adapter?.getRemoteDevice(address) ?: throw IllegalStateException("BLUETOOTH UNAVAILABLE")
+            val socket = device.createRfcommSocketToServiceRecord(uuid)
+            socket.connect()
+            btSocket = socket
+            reconnectAttempts = 0
+            reconnecting = false
+            runOnUiThread { status?.text = "CONNECTED: " + label }
+            readBt(socket)
+        } catch (e: Exception) {
+            btSocket = null
+            runOnUiThread { status?.text = "CONNECT FAILED: " + e.message }
+            if (automatic) scheduleAutoReconnect()
+        }
+    }
+
+    private fun scheduleAutoReconnect() {
+        if (reconnecting || prefs.getString("last_bt_address", null).isNullOrBlank()) return
+        if (reconnectAttempts >= 3) {
+            runOnUiThread { status?.text = "CONNECTION LOST — TAP RECONNECT" }
+            return
+        }
+        reconnecting = true
+        val nextAttempt = reconnectAttempts + 1
+        reconnectHandler.postDelayed({
+            reconnecting = false
+            reconnectAttempts = nextAttempt
+            val address = prefs.getString("last_bt_address", null)
+            if (address != null) connectAddress(address, prefs.getString("last_bt_name", address) ?: address, true)
+        }, 1500L * nextAttempt)
+    }
+
+    fun readBt(s: BluetoothSocket) = thread {
+        try {
+            val reader = BufferedReader(s.inputStream.bufferedReader())
+            while (s.isConnected) {
+                val line = reader.readLine() ?: break
+                onLine(line)
+            }
+        } catch (_: Exception) {
+        } finally {
+            if (btSocket === s) {
+                btSocket = null
+                runOnUiThread { status?.text = "BLUETOOTH DISCONNECTED" }
+                scheduleAutoReconnect()
+            }
+        }
+    }
 
     fun sendText(t: String) { if (t.isEmpty()) return; sendRaw("MSG|$t"); addBubble(t, true, true); input?.setText("") }
     fun sendImage(uri: Uri) { val b64 = ImageHelper.toBase64(this, uri) ?: return; val p = "IMG|$b64"; sendRaw(p); addImgBubble(ImageHelper.toBitmap(b64), true, true, p) }
