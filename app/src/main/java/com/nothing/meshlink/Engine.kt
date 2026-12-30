@@ -517,8 +517,10 @@ class FileTransferManager(
                     val size = parts[3].toLong()
                     val chunks = parts[4].toInt()
                     val chunkSize = parts[5].toInt()
+                    val expectedChunks = if (chunkSize > 0)
+                        ceil(size.toDouble() / chunkSize).toInt() else -1
                     if (size < 0 || size > MAX_FILE_BYTES || chunks < 0 ||
-                        chunkSize !in 1024..CHUNK_BYTES) {
+                        chunkSize !in 1024..CHUNK_BYTES || chunks != expectedChunks) {
                         onStatus("Rejected invalid file transfer")
                         return
                     }
@@ -539,7 +541,8 @@ class FileTransferManager(
                     if (index !in 0 until transfer.chunks || transfer.received.get(index)) return
                     val bytes = Base64.decode(parts[3], Base64.DEFAULT)
                     val offset = index.toLong() * transfer.chunkSize
-                    if (offset + bytes.size > transfer.size || bytes.size > transfer.chunkSize) return
+                    val expectedBytes = minOf(transfer.chunkSize.toLong(), transfer.size - offset).toInt()
+                    if (offset + bytes.size > transfer.size || bytes.size != expectedBytes) return
                     RandomAccessFile(transfer.file, "rw").use {
                         it.seek(offset)
                         it.write(bytes)
