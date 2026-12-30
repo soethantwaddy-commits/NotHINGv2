@@ -31,6 +31,10 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.MultiFormatWriter
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import com.nothing.meshlink.ThemeHelper.btn
 import com.nothing.meshlink.ThemeHelper.dp
 import com.nothing.meshlink.ThemeHelper.params
@@ -69,6 +73,11 @@ class MainActivity : AppCompatActivity() {
     }
     private val restoreLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importBackup(uri)
+    }
+    private var pendingPermissionAction: (() -> Unit)? = null
+    private val qrScanner = registerForActivityResult(ScanContract()) { result ->
+        val scanned = result.contents?.trim()
+        if (!scanned.isNullOrEmpty()) addBuddyById(scanned)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -110,12 +119,42 @@ class MainActivity : AppCompatActivity() {
             .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
     }
     fun setLang(l: String) { prefs.edit().putString("app_lang", l).apply(); AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(l)); recreate() }
-    fun checkPerms() {
-        val ps = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION)
-        if (Build.VERSION.SDK_INT >= 31) { ps.add(Manifest.permission.BLUETOOTH_CONNECT); ps.add(Manifest.permission.BLUETOOTH_SCAN) }
-        if (Build.VERSION.SDK_INT >= 33) ps.add(Manifest.permission.NEARBY_WIFI_DEVICES)
-        val miss = ps.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-        if (miss.isNotEmpty()) requestPermissions(miss.toTypedArray(), 100)
+    private fun withFeaturePermission(feature: String, action: () -> Unit) {
+        val required = when (feature) {
+            "bluetooth" -> if (Build.VERSION.SDK_INT >= 31) listOf(Manifest.permission.BLUETOOTH_CONNECT) else emptyList()
+            "radar" -> buildList {
+                if (Build.VERSION.SDK_INT >= 31) add(Manifest.permission.BLUETOOTH_SCAN)
+                if (Build.VERSION.SDK_INT <= 32) add(Manifest.permission.ACCESS_FINE_LOCATION)
+                if (Build.VERSION.SDK_INT >= 33 && applicationInfo.targetSdkVersion >= 33) add(Manifest.permission.NEARBY_WIFI_DEVICES)
+            }
+            "wifi" -> if (Build.VERSION.SDK_INT >= 33 && applicationInfo.targetSdkVersion >= 33)
+                listOf(Manifest.permission.NEARBY_WIFI_DEVICES) else listOf(Manifest.permission.ACCESS_FINE_LOCATION)
+            else -> emptyList()
+        }
+        val missing = required.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) { action(); return }
+        val purpose = when (feature) {
+            "bluetooth" -> "Bluetooth permission is used to connect to a nearby paired device."
+            "radar" -> "Nearby-device and location permission (where required by Android) is used only while scanning for nearby Bluetooth devices."
+            else -> "Nearby Wi-Fi permission is used to discover and connect to nearby Wi-Fi Direct devices."
+        }
+        AlertDialog.Builder(this).setTitle("PERMISSION NEEDED")
+            .setMessage("$purpose You can deny it; the related feature will remain unavailable.")
+            .setNegativeButton("NOT NOW", null)
+            .setPositiveButton("CONTINUE") { _, _ ->
+                pendingPermissionAction = action
+                requestPermissions(missing.toTypedArray(), 100)
+            }.show()
+    }
+
+    @Deprecated("Deprecated in Android API")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != 100) return
+        val action = pendingPermissionAction
+        pendingPermissionAction = null
+        if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) action?.invoke()
+        else Toast.makeText(this, "PERMISSION DENIED — FEATURE NOT STARTED", Toast.LENGTH_SHORT).show()
     }
     fun exitDialog() {
         AlertDialog.Builder(this).setTitle("Exit").setMessage("Exit app?").setPositiveButton("Yes") { _, _ -> finish() }.setNegativeButton("No", null).show()
@@ -129,12 +168,13 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(this@MainActivity, 20), dp(this@MainActivity, 12), dp(this@MainActivity, 20), dp(this@MainActivity, 12))
         }
         val hero = FrameLayout(this)
-        val artwork = ImageView(this).apply {
-            setImageResource(R.drawable.welcome_community)
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.meshlink_logo)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "NotHING community welcome artwork"
+            contentDescription = "NotHING N Logo"
+            setPadding(dp(this@MainActivity, 28), dp(this@MainActivity, 28), dp(this@MainActivity, 28), dp(this@MainActivity, 28))
         }
-        hero.addView(artwork, FrameLayout.LayoutParams(-1, -1))
+        hero.addView(logo, FrameLayout.LayoutParams(-1, -1))
         hero.addView(WelcomeNetworkOverlay(this), FrameLayout.LayoutParams(-1, -1))
         c.addView(hero, LinearLayout.LayoutParams(-1, 0, 1f))
         hero.alpha = 0.9f
@@ -215,6 +255,7 @@ This policy describes the current implementation and is not a legal guarantee. R
         content.addView(text(this, if (connected) "BLUETOOTH CONNECTED" else "NOT CONNECTED", 13f,
             if (connected) ThemeHelper.mint else ThemeHelper.gray))
         content.addView(text(this, "BUDDIES  " + count + "     SAVED MESSAGES  " + history.size, 13f, Color.WHITE))
+        content.addView(btn(this, "MY PROFILE") { showProfile() }, params(this, 48))
         content.addView(btn(this, "OPEN CHAT") { showChat() }, params(this, 48))
         content.addView(btn(this, "MANAGE BUDDIES") { showContacts() }, params(this, 48))
         content.addView(btn(this, "NEARBY RADAR") { showRadar() }, params(this, 48))
@@ -244,6 +285,7 @@ This policy describes the current implementation and is not a legal guarantee. R
 
     val items = listOf(
         Triple("Home", R.drawable.ic_nav_home) { showHomeDashboard() },
+        Triple("MY PROFILE", R.drawable.ic_nav_contacts) { showProfile() },
         Triple(getString(R.string.menu_chat), R.drawable.ic_nav_chat) { showChat() },
         Triple("Radar", R.drawable.ic_nav_radar) { showRadar() },
         Triple(getString(R.string.menu_settings), R.drawable.ic_nav_settings) { showSettings() },
@@ -327,10 +369,10 @@ This policy describes the current implementation and is not a legal guarantee. R
         val r = root(this); r.addView(text(this, getString(R.string.bt_title), 22f, ThemeHelper.mint).apply { typeface = Typeface.DEFAULT_BOLD })
         status = text(this, if (btSocket?.isConnected == true || wifiSocket?.isConnected() == true) "LINK READY" else "NOT CONNECTED", 13f, ThemeHelper.gray); r.addView(status)
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(btn(this, "Listen BT") { startListen() }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 44), 1f).apply { rightMargin = dp(this@MainActivity, 4) })
-        row1.addView(btn(this, "Paired BT") { showDevices() }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 44), 1f).apply { leftMargin = dp(this@MainActivity, 4) })
+        row1.addView(btn(this, "Listen BT") { withFeaturePermission("bluetooth") { startListen() } }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 44), 1f).apply { rightMargin = dp(this@MainActivity, 4) })
+        row1.addView(btn(this, "Paired BT") { withFeaturePermission("bluetooth") { showDevices() } }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 44), 1f).apply { leftMargin = dp(this@MainActivity, 4) })
         r.addView(row1)
-        r.addView(btn(this, "RECONNECT LAST DEVICE") { reconnectLast() }, params(this, 40))
+        r.addView(btn(this, "RECONNECT LAST DEVICE") { withFeaturePermission("bluetooth") { reconnectLast() } }, params(this, 40))
         deviceList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; r.addView(deviceList)
         messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         msgScroll = ScrollView(this).apply { addView(messages) }
@@ -363,7 +405,7 @@ This policy describes the current implementation and is not a legal guarantee. R
                 }.show()
         }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 42), 1f).apply { leftMargin = dp(this@MainActivity, 4) })
         r.addView(aRow); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 42))
-        setScreen(r); checkPerms()
+        setScreen(r)
     }
 
     fun showDevices() { deviceList?.removeAllViews(); try { adapter?.bondedDevices?.forEach { d -> deviceList?.addView(btn(this, d.name ?: d.address) { connectDev(d) }, params(this, 40)) } } catch (_: Exception) {} }
@@ -556,7 +598,7 @@ This policy describes the current implementation and is not a legal guarantee. R
         currentScreen = "radar"; val r = root(this); r.addView(text(this, "Radar Scan", 24f, ThemeHelper.mint))
         radarStatus = text(this, "Tap Start", 13f, ThemeHelper.gray); r.addView(radarStatus)
         radarList = LinearLayout(this); r.addView(ScrollView(this).apply { addView(radarList) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        r.addView(btn(this, "Start Scan") { radar.start(adapter) }, params(this, 44))
+        r.addView(btn(this, "Start Scan") { withFeaturePermission("radar") { radar.start(adapter) } }, params(this, 44))
         r.addView(btn(this, "Stop Scan") { radar.stop(adapter) }, params(this, 44))
         r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44)); setScreen(r)
     }
@@ -567,8 +609,10 @@ This policy describes the current implementation and is not a legal guarantee. R
         val st = text(this, "Wi-Fi Direct", 13f, ThemeHelper.gray); r.addView(st)
         val list = LinearLayout(this); r.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
         r.addView(btn(this, "Discover") {
-            wifiHelper.discover { m -> runOnUiThread { st.text = m } }
-            wifiHelper.peers { ps -> runOnUiThread { list.removeAllViews(); ps.forEach { p -> list.addView(btn(this, "${p.deviceName}") { wifiHelper.connect(p) { m -> runOnUiThread { st.text = m } } }, params(this, 40)) } } }
+            withFeaturePermission("wifi") {
+                wifiHelper.discover { m -> runOnUiThread { st.text = m } }
+                wifiHelper.peers { ps -> runOnUiThread { list.removeAllViews(); ps.forEach { p -> list.addView(btn(this, "${p.deviceName}") { wifiHelper.connect(p) { m -> runOnUiThread { st.text = m } } }, params(this, 40)) } } }
+            }
         }, params(this, 44))
         r.addView(btn(this, "Host Socket") { wifiSocket?.close(); wifiSocket = WifiSocketHelper({ onLine(it) }, { m -> runOnUiThread { st.text = m } }); wifiSocket?.host() }, params(this, 44))
         r.addView(btn(this, "Client Socket") { wifiHelper.info { i -> val ip = i?.groupOwnerAddress?.hostAddress; runOnUiThread { if (ip != null) { wifiSocket?.close(); wifiSocket = WifiSocketHelper({ onLine(it) }, { m -> runOnUiThread { st.text = m } }); wifiSocket?.client(ip) } else st.text = "No IP" } } }, params(this, 44))
@@ -629,9 +673,87 @@ This policy describes the current implementation and is not a legal guarantee. R
                     }
                 }.setNegativeButton("CANCEL", null).show()
         }, params(this, 46))
+        r.addView(btn(this, "ADD BY ID") { showAddBuddyByIdDialog() }, params(this, 46))
+        r.addView(btn(this, "SCAN BUDDY QR") { launchBuddyScanner() }, params(this, 46))
         r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44))
         refresh(); setScreen(r)
     }
+
+    private fun localUserId(): String {
+        val existing = prefs.getString("profile_user_id", null)
+        if (!existing.isNullOrBlank()) return existing
+        val created = "ot-" + UUID.randomUUID().toString().replace("-", "").take(12).uppercase()
+        prefs.edit().putString("profile_user_id", created).apply()
+        return created
+    }
+
+    private fun showProfile() {
+        currentScreen = "profile"
+        val r = root(this)
+        val name = prefs.getString("profile_name", "NotHING User") ?: "NotHING User"
+        val id = localUserId()
+        r.addView(text(this, "MY PROFILE", 24f, ThemeHelper.mint))
+        r.addView(text(this, name, 20f, Color.WHITE))
+        r.addView(text(this, id, 15f, ThemeHelper.gray))
+        val qr = try {
+            val matrix = MultiFormatWriter().encode(id, BarcodeFormat.QR_CODE, 560, 560)
+            android.graphics.Bitmap.createBitmap(560, 560, android.graphics.Bitmap.Config.ARGB_8888).apply {
+                for (x in 0 until 560) for (y in 0 until 560) setPixel(x, y, if (matrix[x, y]) Color.BLACK else Color.WHITE)
+            }
+        } catch (_: Exception) { null }
+        if (qr != null) r.addView(ImageView(this).apply { setImageBitmap(qr) },
+            LinearLayout.LayoutParams(dp(this, 220), dp(this, 220)))
+        r.addView(text(this, "Your ID identifies this offline profile. Bluetooth or Wi-Fi Direct proximity is still required to communicate.", 12f, ThemeHelper.gray))
+        r.addView(btn(this, "EDIT PROFILE NAME") {
+            val edit = EditText(this).apply { setTextColor(Color.WHITE); setText(name); hint = "Display name" }
+            AlertDialog.Builder(this).setTitle("EDIT PROFILE").setView(edit)
+                .setPositiveButton("SAVE") { _, _ ->
+                    val updated = edit.text.toString().trim().take(40)
+                    if (updated.isNotEmpty()) { prefs.edit().putString("profile_name", updated).apply(); showProfile() }
+                }.setNegativeButton("CANCEL", null).show()
+        }, params(this, 44))
+        r.addView(btn(this, "COPY USER ID") {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("NotHING User ID", id))
+            Toast.makeText(this, "USER ID COPIED", Toast.LENGTH_SHORT).show()
+        }, params(this, 44))
+        r.addView(btn(this, "ADD BUDDY BY ID") { showAddBuddyByIdDialog() }, params(this, 44))
+        r.addView(btn(this, "SCAN BUDDY QR") { launchBuddyScanner() }, params(this, 44))
+        r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44))
+        setScreen(r)
+    }
+
+    private fun launchBuddyScanner() {
+        qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            .setPrompt("Scan a NotHING User QR code").setBeepEnabled(false).setOrientationLocked(false))
+    }
+
+    private fun showAddBuddyByIdDialog() {
+        val edit = EditText(this).apply { setTextColor(Color.WHITE); hint = "ot-XXXXXXXXXXXX" }
+        AlertDialog.Builder(this).setTitle("ADD BUDDY BY ID").setView(edit)
+            .setPositiveButton("ADD") { _, _ -> addBuddyById(edit.text.toString().trim()) }
+            .setNegativeButton("CANCEL", null).show()
+    }
+
+    private fun addBuddyById(rawId: String) {
+        val id = rawId.trim().uppercase().replaceFirst("OT-", "ot-")
+        if (!Regex("^ot-[A-F0-9]{12}$").matches(id) || id == localUserId()) {
+            Toast.makeText(this, "INVALID OR OWN USER ID", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val ids = prefs.getStringSet("buddy_ids", emptySet())?.toMutableSet() ?: mutableSetOf()
+        if (!ids.add(id)) {
+            Toast.makeText(this, "BUDDY ID ALREADY ADDED", Toast.LENGTH_SHORT).show()
+            return
+        }
+        prefs.edit().putStringSet("buddy_ids", ids).apply()
+        val names = prefs.getStringSet("contacts", emptySet())?.toMutableSet() ?: mutableSetOf()
+        names.add("Buddy ${id.takeLast(4)}")
+        prefs.edit().putStringSet("contacts", names).apply()
+        Toast.makeText(this, "BUDDY ID SAVED — CONNECT NEARBY TO CHAT", Toast.LENGTH_LONG).show()
+        if (currentScreen == "contacts") showContacts() else showProfile()
+    }
+
     fun showSettings() {
         currentScreen = "settings"
         val r = root(this)
@@ -773,9 +895,6 @@ This policy describes the current implementation and is not a legal guarantee. R
         private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = mint; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND
         }
-        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(220, 8, 18, 21); style = Paint.Style.FILL
-        }
         private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 5200L
             repeatCount = ValueAnimator.INFINITE
@@ -784,7 +903,7 @@ This policy describes the current implementation and is not a legal guarantee. R
         }
         private var progress = 0f
         private fun dpF(value: Float): Float = value * resources.displayMetrics.density
-        private val phones = 3
+        private val nodes = 3
 
         override fun onAttachedToWindow() {
             super.onAttachedToWindow()
@@ -808,7 +927,7 @@ This policy describes the current implementation and is not a legal guarantee. R
             canvas.drawCircle(cx, cy, radius * 1.13f, glow)
 
             val points = ArrayList<Pair<Float, Float>>()
-            for (i in 0 until phones) {
+            for (i in 0 until nodes) {
                 val angle = (Math.PI * 2.0 * i / phones) - Math.PI / 2.0 + progress * Math.PI * 2.0
                 val x = cx + kotlin.math.cos(angle).toFloat() * radius
                 val y = cy + kotlin.math.sin(angle).toFloat() * radius * 0.72f
@@ -832,18 +951,10 @@ This policy describes the current implementation and is not a legal guarantee. R
                 glow.alpha = (150 * pulse).toInt()
                 canvas.drawCircle(x, y, dpF(3f).toFloat(), glow)
                 glow.style = Paint.Style.STROKE
-                val w = dpF(20f).toFloat()
-                val h = dpF(31f).toFloat()
-                val rect = RectF(x - w / 2f, y - h / 2f, x + w / 2f, y + h / 2f)
-                fill.alpha = 225
-                canvas.drawRoundRect(rect, dpF(4f).toFloat(), dpF(4f).toFloat(), fill)
-                glow.alpha = 235
-                glow.strokeWidth = dpF(1.4f).toFloat()
-                canvas.drawRoundRect(rect, dpF(4f).toFloat(), dpF(4f).toFloat(), glow)
-                canvas.drawLine(x - dpF(4f), y + h * 0.31f, x + dpF(4f), y + h * 0.31f, glow)
-                glow.style = Paint.Style.FILL
-                canvas.drawCircle(x, y - h * 0.34f, dpF(1.5f).toFloat(), glow)
-                glow.style = Paint.Style.STROKE
+                glow.alpha = 220
+                canvas.drawCircle(x, y, dpF(4f).toFloat(), glow)
+                glow.alpha = 80
+                canvas.drawCircle(x, y, dpF(9f).toFloat(), glow)
             }
 
             val packetPhase = (progress * 3f) % 1f
