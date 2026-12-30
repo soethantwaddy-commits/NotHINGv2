@@ -776,6 +776,25 @@ class MainActivity : Activity() {
                     status.text = "Connection closed"
                 }
 
-            } catch (e: IOException) {
+            
                 runOnUiThread {
+                    status.text = "Receive failed"
+                }
+            }
+        }
+    }
+
+    // CLOSE CONNECTION
+
+    override fun onDestroy() {
+        try {
+            socket?.close()
+            serverSocket?.close()
+        } catch (_: IOException) {
+        }
+
+        super.onDestroy()
+    }
+}
+
                  
