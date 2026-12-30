@@ -49,6 +49,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 object ThemeHelper {
@@ -364,6 +365,7 @@ object MeshHelper {
 
 class WifiSocketHelper(private val onLine: (String) -> Unit, private val onSt: (String) -> Unit) {
     private val peers = CopyOnWriteArrayList<Socket>()
+    private val sendExecutor = Executors.newSingleThreadExecutor()
     @Volatile private var server: ServerSocket? = null
 
     fun host(port: Int = 8988) = thread(name = "mesh-wifi-host") {
@@ -398,19 +400,23 @@ class WifiSocketHelper(private val onLine: (String) -> Unit, private val onSt: (
         }
     }
 
-    fun send(line: String) = thread(name = "mesh-wifi-send") {
-        val bytes = (line + "\n").toByteArray(Charsets.UTF_8)
-        peers.toList().forEach { peer ->
-            try {
-                synchronized(peer) {
-                    peer.getOutputStream().write(bytes)
-                    peer.getOutputStream().flush()
+    fun send(line: String) {
+        try {
+            sendExecutor.execute {
+                val bytes = (line + "\n").toByteArray(Charsets.UTF_8)
+                peers.toList().forEach { peer ->
+                    try {
+                        synchronized(peer) {
+                            peer.getOutputStream().write(bytes)
+                            peer.getOutputStream().flush()
+                        }
+                    } catch (_: Exception) {
+                        peers.remove(peer)
+                        try { peer.close() } catch (_: Exception) {}
+                    }
                 }
-            } catch (_: Exception) {
-                peers.remove(peer)
-                try { peer.close() } catch (_: Exception) {}
             }
-        }
+        } catch (_: Exception) {}
     }
 
     private fun readLoop(peer: Socket) = thread(name = "mesh-wifi-reader") {
@@ -433,6 +439,7 @@ class WifiSocketHelper(private val onLine: (String) -> Unit, private val onSt: (
         server = null
         peers.toList().forEach { peer -> try { peer.close() } catch (_: Exception) {} }
         peers.clear()
+        sendExecutor.shutdown()
     }
 
     fun peerCount(): Int = peers.size
@@ -485,7 +492,7 @@ class FileTransferManager(
                     val encoded = Base64.encodeToString(buffer.copyOf(count), Base64.NO_WRAP)
                     sendPacket("FILE_PART|$transferId|$index|$encoded")
                     index++
-                    onStatus("Sending $name • $index/$chunkCount")
+                    if (index % 32 == 0 || index == chunkCount) onStatus("Sending $name • $index/$chunkCount")
                 }
                 if (index == chunkCount) {
                     sendPacket("FILE_END|$transferId")
