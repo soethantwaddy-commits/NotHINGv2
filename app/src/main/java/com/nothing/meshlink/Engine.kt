@@ -279,7 +279,8 @@ object MeshOutbox {
 }
 
 object ImageHelper {
-    fun toBase64(ctx: Context, uri: Uri, maxKb: Int = 100): String? = try {
+    fun toBase64(ctx: Context, uri: Uri, maxKb: Int = 100): String? {
+        return try {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         val boundsStream = ctx.contentResolver.openInputStream(uri) ?: return null
         boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
@@ -306,7 +307,8 @@ object ImageHelper {
         } finally {
             bitmap.recycle()
         }
-    } catch (_: Exception) { null }
+        } catch (_: Exception) { null }
+    }
 
     fun toBitmap(b64: String): Bitmap? = try {
         val bytes = Base64.decode(b64, Base64.DEFAULT)
