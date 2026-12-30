@@ -773,7 +773,37 @@ class MainActivity : AppCompatActivity() {
         checkPerms(true)
     }
 
-    fun showMesh() { currentScreen = "mesh"; val r = root(this); r.addView(text(this, "Mesh", 24f, ThemeHelper.mint)); r.addView(text(this, "2-Hop Relay | TTL=2\nLoop Guard: ON", 15f, ThemeHelper.gray)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46)); setScreen(r) }
+    fun showMesh() {
+        currentScreen = "mesh"
+        val root = root(this)
+        root.addView(text(this, "Mesh Network", 24f, ThemeHelper.mint))
+        root.addView(text(this, "Multi-hop packet relay • TTL 4", 13f, ThemeHelper.gray))
+        val details = text(this, "", 14f, Color.WHITE).apply {
+            setPadding(dp(this@MainActivity, 12), dp(this@MainActivity, 14),
+                dp(this@MainActivity, 12), dp(this@MainActivity, 14))
+            background = GradientDrawable().apply {
+                setColor(ThemeHelper.panel)
+                cornerRadius = dp(this@MainActivity, 16).toFloat()
+            }
+        }
+        fun refresh() {
+            details.text = "Node ID: ${localNodeId.take(8)}…\\n" +
+                "Bluetooth peers: ${btPeers.size}\\n" +
+                "Wi-Fi peers: ${wifiSocket?.peerCount() ?: 0}\\n" +
+                "Pending messages: ${MeshOutbox.pending(this).size}\\n" +
+                "Shared-key encryption: ${if (MessageCrypto.isEnabled(this)) "ON" else "OFF"}"
+        }
+        refresh()
+        root.addView(details, params(this, 150))
+        root.addView(btn(this, "Retry pending messages") {
+            flushOutbox()
+            refresh()
+        }, params(this, 46))
+        root.addView(btn(this, "Open Bluetooth & Chat") { showChat() }, params(this, 46))
+        root.addView(btn(this, "Open Wi-Fi Direct") { showWifi() }, params(this, 46))
+        root.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46))
+        setScreen(root)
+    }
     fun showContacts() { currentScreen = "contacts"; val r = root(this); r.addView(text(this, "Contacts", 24f, ThemeHelper.mint)); val saved = prefs.getStringSet("contacts", emptySet())?.toList() ?: emptyList(); r.addView(text(this, if (saved.isEmpty()) "No contacts" else saved.joinToString("\n• ", prefix = "• "), 15f)); r.addView(btn(this, "Add") { val e = EditText(this); e.setTextColor(Color.WHITE); AlertDialog.Builder(this).setTitle("Add").setView(e).setPositiveButton("OK") { _, _ -> val s = prefs.getStringSet("contacts", emptySet())?.toMutableSet() ?: mutableSetOf(); s.add(e.text.toString()); prefs.edit().putStringSet("contacts", s).apply(); showContacts() }.show() }, params(this, 44)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44)); setScreen(r) }
     fun showSettings() {
         currentScreen = "settings"
@@ -801,7 +831,7 @@ class MainActivity : AppCompatActivity() {
             }
             AlertDialog.Builder(this)
                 .setTitle("Shared chat encryption")
-                .setMessage("Set the same strong key on every device in this chat before sending encrypted messages. Anyone without the key cannot read them.")
+                .setMessage("Set the same strong key on every device before sending. Text and image messages use AES-GCM encryption. File and voice transfers are not encrypted with this shared key yet. Anyone without the key cannot read encrypted messages.")
                 .setView(keyInput)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Save key") { _, _ ->
