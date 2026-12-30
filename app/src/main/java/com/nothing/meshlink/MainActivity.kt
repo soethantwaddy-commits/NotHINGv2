@@ -104,43 +104,81 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun showMainMenu() {
-        currentScreen = "home"
-        val r = root(this)
-        val c = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(this@MainActivity, 12), dp(this@MainActivity, 10), dp(this@MainActivity, 12), dp(this@MainActivity, 10)) }
-        c.addView(ImageView(this).apply { setImageResource(R.drawable.meshlink_logo) }, LinearLayout.LayoutParams(dp(this, 82), dp(this, 82)))
-        c.addView(text(this, getString(R.string.app_brand), 24f, ThemeHelper.mint).apply { typeface = Typeface.DEFAULT_BOLD })
-        c.addView(text(this, getString(R.string.tagline), 12f, ThemeHelper.gray).apply { setPadding(0, dp(this@MainActivity, 2), 0, dp(this@MainActivity, 8)) })
-        val items = listOf(
-            Triple("Home", R.drawable.ic_nav_home) { showMainMenu() },
-            Triple(getString(R.string.menu_chat), R.drawable.ic_nav_chat) { showChat() },
-            Triple("Radar", R.drawable.ic_nav_radar) { showRadar() },
-            Triple(getString(R.string.menu_settings), R.drawable.ic_nav_settings) { showSettings() },
-            Triple(getString(R.string.menu_contacts), R.drawable.ic_nav_contacts) { showContacts() },
-            Triple(getString(R.string.menu_wifi), R.drawable.ic_nav_wifi) { showWifi() },
-            Triple(getString(R.string.menu_mesh), R.drawable.ic_nav_mesh) { showMesh() },
-            Triple(getString(R.string.menu_about), R.drawable.ic_nav_about) { showAbout() }
-        )
-        val cardH = (resources.displayMetrics.heightPixels * 0.135).toInt()
-        var row: LinearLayout? = null
-        items.forEachIndexed { idx, item ->
-            if (idx % 4 == 0) {
-                row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; weightSum = 4f }
-                c.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(this@MainActivity, 6) })
-            }
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(this@MainActivity, 2), dp(this@MainActivity, 6), dp(this@MainActivity, 2), dp(this@MainActivity, 6))
-                background = GradientDrawable().apply { setColor(ThemeHelper.panel); cornerRadius = dp(this@MainActivity, 14).toFloat(); setStroke(dp(this@MainActivity, 1), Color.argb(90, 0, 230, 190)) }
-                setOnClickListener { sound.click(); item.third.invoke() }
-            }
-            card.addView(ImageView(this).apply { setImageResource(item.second); setColorFilter(ThemeHelper.mint) }, LinearLayout.LayoutParams(dp(this, 26), dp(this, 26)))
-            card.addView(text(this, item.first, 10f).apply { setPadding(0, dp(this@MainActivity, 4), 0, 0); maxLines = 2 })
-            row?.addView(card, LinearLayout.LayoutParams(0, cardH, 1f).apply { marginEnd = if (idx % 4 == 3) 0 else dp(this@MainActivity, 6) })
-        }
-        c.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
-        c.addView(text(this, getString(R.string.just_nothing), 12f, ThemeHelper.mint).apply { setPadding(0, dp(this@MainActivity, 6), 0, dp(this@MainActivity, 4)) })
-        r.addView(c, LinearLayout.LayoutParams(-1, -1)); setScreen(r)
+    currentScreen = "home"
+    val r = root(this)
+    val c = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(dp(this@MainActivity, 12), dp(this@MainActivity, 10), dp(this@MainActivity, 12), dp(this@MainActivity, 10))
     }
 
+    c.addView(ImageView(this).apply { setImageResource(R.drawable.meshlink_logo) },
+        LinearLayout.LayoutParams(dp(this, 82), dp(this, 82)))
+    c.addView(text(this, getString(R.string.app_brand), 24f, ThemeHelper.mint).apply { typeface = Typeface.DEFAULT_BOLD })
+    c.addView(text(this, getString(R.string.tagline), 12f, ThemeHelper.gray).apply {
+        setPadding(0, dp(this@MainActivity, 2), 0, dp(this@MainActivity, 8))
+    })
+
+    // Spacer 1 — Grid ကို အလယ်ရောက်စေဖို့
+    c.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+
+    val items = listOf(
+        Triple("Home", R.drawable.ic_nav_home) { showMainMenu() },
+        Triple(getString(R.string.menu_chat), R.drawable.ic_nav_chat) { showChat() },
+        Triple("Radar", R.drawable.ic_nav_radar) { showRadar() },
+        Triple(getString(R.string.menu_settings), R.drawable.ic_nav_settings) { showSettings() },
+        Triple(getString(R.string.menu_contacts), R.drawable.ic_nav_contacts) { showContacts() },
+        Triple(getString(R.string.menu_wifi), R.drawable.ic_nav_wifi) { showWifi() },
+        Triple(getString(R.string.menu_mesh), R.drawable.ic_nav_mesh) { showMesh() },
+        Triple(getString(R.string.menu_about), R.drawable.ic_nav_about) { showAbout() }
+    )
+
+    val cardH = (resources.displayMetrics.heightPixels * 0.135).toInt()
+    var row: LinearLayout? = null
+    items.forEachIndexed { idx, item ->
+        if (idx % 4 == 0) {
+            row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                weightSum = 4f
+            }
+            c.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(this@MainActivity, 6)
+            })
+        }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(this@MainActivity, 2), dp(this@MainActivity, 6), dp(this@MainActivity, 2), dp(this@MainActivity, 6))
+            background = GradientDrawable().apply {
+                setColor(ThemeHelper.panel)
+                cornerRadius = dp(this@MainActivity, 14).toFloat()
+                setStroke(dp(this@MainActivity, 1), Color.argb(90, 0, 230, 190))
+            }
+            setOnClickListener { sound.click(); item.third.invoke() }
+        }
+        card.addView(ImageView(this).apply {
+            setImageResource(item.second)
+            setColorFilter(ThemeHelper.mint)
+        }, LinearLayout.LayoutParams(dp(this, 26), dp(this, 26)))
+        card.addView(text(this, item.first, 10f).apply {
+            setPadding(0, dp(this@MainActivity, 4), 0, 0)
+            maxLines = 2
+        })
+        row?.addView(card, LinearLayout.LayoutParams(0, cardH, 1f).apply {
+            marginEnd = if (idx % 4 == 3) 0 else dp(this@MainActivity, 6)
+        })
+    }
+
+    // Spacer 2 — Footer ကို အောက်ဆုံးပို့ဖို့
+    c.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+
+    c.addView(text(this, getString(R.string.just_nothing), 12f, ThemeHelper.mint).apply {
+        setPadding(0, dp(this@MainActivity, 6), 0, dp(this@MainActivity, 4))
+    })
+
+    r.addView(c, LinearLayout.LayoutParams(-1, -1))
+    setScreen(r)
+    }
     fun showChat() {
         currentScreen = "chat"
         val r = root(this); r.addView(text(this, getString(R.string.bt_title), 22f, ThemeHelper.mint).apply { typeface = Typeface.DEFAULT_BOLD })
