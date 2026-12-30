@@ -222,6 +222,18 @@ object ChatStorage {
     fun clear(ctx: Context) { ctx.getSharedPreferences("nothing_prefs", 0).edit().remove(KEY).apply() }
 }
 
+object MessagePayload {
+    fun encodeText(text: String): String =
+        "MSG64|" + Base64.encodeToString(text.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+
+    fun decodeText(payload: String): String? {
+        if (!payload.startsWith("MSG64|")) return null
+        return try {
+            String(Base64.decode(payload.removePrefix("MSG64|"), Base64.DEFAULT), Charsets.UTF_8)
+        } catch (_: Exception) { null }
+    }
+}
+
 object MeshOutbox {
     private const val PREFS = "nothing_prefs"
     private const val KEY = "mesh_pending_packets"
