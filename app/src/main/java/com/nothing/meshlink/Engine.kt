@@ -4,7 +4,11 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -143,22 +147,138 @@ class WifiSocketHelper(private val onLine: (String) -> Unit, private val onSt: (
 }
 
 class WifiDirectHelper(private val ctx: Context) {
-    private val mgr = ctx.getSystemService(Context.WIFI_P2P_SERVICE) as? WifiP2pManager
-    private var ch: WifiP2pManager.Channel? = null
-    fun init() { ch = mgr?.initialize(ctx, Looper.getMainLooper()) {} }
-    @SuppressLint("MissingPermission")
-    fun discover(cb: (String) -> Unit) = mgr?.discoverPeers(ch, object : WifiP2pManager.ActionListener {
-        override fun onSuccess() = cb("Discovering…"); override fun onFailure(r: Int) = cb("Fail: $r")
-    })
-    @SuppressLint("MissingPermission")
-    fun connect(d: WifiP2pDevice, cb: (String) -> Unit) {
-        val cfg = WifiP2pConfig().apply { deviceAddress = d.deviceAddress }
-        mgr?.connect(ch, cfg, object : WifiP2pManager.ActionListener {
-            override fun onSuccess() = cb("Connecting…"); override fun onFailure(r: Int) = cb("Conn err: $r")
-        })
+    private val manager = ctx.getSystemService(Context.WIFI_P2P_SERVICE) as? WifiP2pManager
+    private var channel: WifiP2pManager.Channel? = null
+    private var receiver: BroadcastReceiver? = null
+
+    var onPeersChanged: ((List<WifiP2pDevice>) -> Unit)? = null
+    var onConnectionChanged: ((WifiP2pInfo?) -> Unit)? = null
+    var onStateChanged: ((Boolean) -> Unit)? = null
+
+    fun init() {
+        if (channel != null) return
+        channel = manager?.initialize(ctx, Looper.getMainLooper()) {
+            channel = null
+        }
     }
-    fun peers(cb: (List<WifiP2pDevice>) -> Unit) { try { mgr?.requestPeers(ch) { p -> cb(p?.deviceList?.toList() ?: emptyList()) } } catch (_: Exception) {} }
-    fun info(cb: (WifiP2pInfo?) -> Unit) { try { mgr?.requestConnectionInfo(ch) { i -> cb(i) } } catch (_: Exception) {} }
+
+    fun register() {
+        if (receiver != null) return
+        init()
+        val filter = IntentFilter().apply {
+            addAction(WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION)
+            addAction(WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION)
+            addAction(WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION)
+            addAction(WifiP2pManager.WIFI_P2P_THIS_DEVICE_CHANGED_ACTION)
+        }
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION -> {
+                        val enabled = intent.getIntExtra(
+                            WifiP2pManager.EXTRA_WIFI_STATE,
+                            WifiP2pManager.WIFI_P2P_STATE_DISABLED
+                        ) == WifiP2pManager.WIFI_P2P_STATE_ENABLED
+                        onStateChanged?.invoke(enabled)
+                    }
+                    WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION -> peers {
+                        onPeersChanged?.invoke(it)
+                    }
+                    WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION -> info {
+                        onConnectionChanged?.invoke(it)
+                    }
+                }
+            }
+        }
+        receiver = r
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                ctx.registerReceiver(r, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                ctx.registerReceiver(r, filter)
+            }
+        } catch (e: Exception) {
+            receiver = null
+        }
+    }
+
+    fun unregister() {
+        val r = receiver ?: return
+        try { ctx.unregisterReceiver(r) } catch (_: Exception) {}
+        receiver = null
+    }
+
+    @SuppressLint("MissingPermission")
+    fun discover(cb: (String) -> Unit) {
+        init()
+        val m = manager
+        val c = channel
+        if (m == null || c == null) { cb("Wi-Fi Direct unavailable"); return }
+        try {
+            m.discoverPeers(c, object : WifiP2pManager.ActionListener {
+                override fun onSuccess() = cb("Searching for nearby devices…")
+                override fun onFailure(reason: Int) = cb("Discovery failed ($reason)")
+            })
+        } catch (e: SecurityException) {
+            cb("Permission required for Wi-Fi discovery")
+        } catch (e: Exception) {
+            cb("Discovery error: ${e.message ?: "unknown"}")
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun connect(device: WifiP2pDevice, cb: (String) -> Unit) {
+        init()
+        val m = manager
+        val c = channel
+        if (m == null || c == null) { cb("Wi-Fi Direct unavailable"); return }
+        val config = WifiP2pConfig().apply {
+            deviceAddress = device.deviceAddress
+            groupOwnerIntent = 0
+        }
+        try {
+            m.connect(c, config, object : WifiP2pManager.ActionListener {
+                override fun onSuccess() = cb("Connection request sent")
+                override fun onFailure(reason: Int) = cb("Connection failed ($reason)")
+            })
+        } catch (e: SecurityException) {
+            cb("Permission required to connect")
+        } catch (e: Exception) {
+            cb("Connection error: ${e.message ?: "unknown"}")
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun peers(cb: (List<WifiP2pDevice>) -> Unit) {
+        val m = manager
+        val c = channel
+        if (m == null || c == null) { cb(emptyList()); return }
+        try { m.requestPeers(c) { result -> cb(result?.deviceList?.toList() ?: emptyList()) } }
+        catch (_: Exception) { cb(emptyList()) }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun info(cb: (WifiP2pInfo?) -> Unit) {
+        val m = manager
+        val c = channel
+        if (m == null || c == null) { cb(null); return }
+        try { m.requestConnectionInfo(c) { result -> cb(result) } }
+        catch (_: Exception) { cb(null) }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun disconnect(cb: (String) -> Unit = {}) {
+        val m = manager
+        val c = channel
+        if (m == null || c == null) { cb("Wi-Fi Direct unavailable"); return }
+        try {
+            m.removeGroup(c, object : WifiP2pManager.ActionListener {
+                override fun onSuccess() = cb("Disconnected")
+                override fun onFailure(reason: Int) = cb("Disconnect failed ($reason)")
+            })
+        } catch (e: Exception) { cb("Disconnect error: ${e.message ?: "unknown"}") }
+    }
 }
 
 class RadarScan(private val ctx: Context, private val onFound: (String, String, String) -> Unit, private val onSt: (String) -> Unit) {
