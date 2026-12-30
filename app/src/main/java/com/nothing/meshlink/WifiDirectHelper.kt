@@ -5,6 +5,7 @@ import android.net.wifi.p2p.WifiP2pConfig
 import android.net.wifi.p2p.WifiP2pDevice
 import android.net.wifi.p2p.WifiP2pManager
 import android.os.Looper
+
 class WifiDirectHelper(private val context: Context) {
     private val manager: WifiP2pManager? =
         context.getSystemService(Context.WIFI_P2P_SERVICE) as? WifiP2pManager
@@ -22,7 +23,7 @@ class WifiDirectHelper(private val context: Context) {
     }
 
     fun connect(device: WifiP2pDevice, onDone: (Boolean, String) -> Unit) {
-        val config = WifiP2pManager.WifiP2pConfig().apply {
+        val config = WifiP2pConfig().apply {
             deviceAddress = device.deviceAddress
         }
         manager?.connect(channel, config, object : WifiP2pManager.ActionListener {
