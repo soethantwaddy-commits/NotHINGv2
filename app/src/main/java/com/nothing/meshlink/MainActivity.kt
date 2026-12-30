@@ -160,34 +160,24 @@ class MainActivity : AppCompatActivity() {
         root.setBackgroundColor(dark)
 
         // Mint glow top-right
-        val glow1 = View(this).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                gradient = GradientDrawable(
-                    GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(Color.argb(70, 0, 230, 190), Color.TRANSPARENT)
-                )
-            }
-        }
-        root.addView(glow1, FrameLayout.LayoutParams(dp(320), dp(320)).apply {
-            gravity = Gravity.TOP or Gravity.END
-            topMargin = dp(-100); rightMargin = dp(-100)
-        })
+val glow1 = View(this).apply {
+    background = GradientDrawable(
+        GradientDrawable.Orientation.TL_BR,
+        intArrayOf(Color.argb(70, 0, 230, 190), Color.TRANSPARENT)
+    ).apply {
+        shape = GradientDrawable.OVAL
+    }
+}
 
-        // Mint glow bottom-left
-        val glow2 = View(this).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                gradient = GradientDrawable(
-                    GradientDrawable.Orientation.BR_TL,
-                    intArrayOf(Color.argb(45, 0, 230, 190), Color.TRANSPARENT)
-                )
-            }
-        }
-        root.addView(glow2, FrameLayout.LayoutParams(dp(280), dp(280)).apply {
-            gravity = Gravity.BOTTOM or Gravity.START
-            bottomMargin = dp(-100); leftMargin = dp(-100)
-        })
+// Mint glow bottom-left
+val glow2 = View(this).apply {
+    background = GradientDrawable(
+        GradientDrawable.Orientation.BR_TL,
+        intArrayOf(Color.argb(45, 0, 230, 190), Color.TRANSPARENT)
+    ).apply {
+        shape = GradientDrawable.OVAL
+    }
+}
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
