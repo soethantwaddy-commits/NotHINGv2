@@ -402,9 +402,9 @@ class WifiSocketHelper(private val onLine: (String) -> Unit, private val onSt: (
         }
     }
 
-    fun send(line: String) {
+    fun send(line: String, waitForWrite: Boolean = false) {
         try {
-            sendExecutor.execute {
+            val task = sendExecutor.submit {
                 val bytes = (line + "\n").toByteArray(Charsets.UTF_8)
                 peers.toList().forEach { peer ->
                     try {
@@ -418,6 +418,7 @@ class WifiSocketHelper(private val onLine: (String) -> Unit, private val onSt: (
                     }
                 }
             }
+            if (waitForWrite) task.get()
         } catch (_: Exception) {}
     }
 
