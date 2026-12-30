@@ -310,6 +310,7 @@ class MainActivity : AppCompatActivity() {
                 btSocket = socket
                 btPeers.add(socket)
                 runOnUiThread { status?.text = "Bluetooth peers connected: ${btPeers.size}" }
+                flushOutbox()
                 readBt(socket)
             }
         } catch (e: Exception) {
@@ -331,6 +332,7 @@ class MainActivity : AppCompatActivity() {
             btSocket = socket
             btPeers.add(socket)
             runOnUiThread { status?.text = "Bluetooth connected: ${device.name ?: device.address}" }
+            flushOutbox()
             readBt(socket)
         } catch (e: Exception) {
             runOnUiThread { status?.text = "Bluetooth connection failed: ${e.message ?: "unknown"}" }
@@ -377,8 +379,38 @@ class MainActivity : AppCompatActivity() {
     fun sendRaw(payload: String) {
         val packet = MeshHelper.wrap(payload, 4, localNodeId, "ALL")
         val parsed = MeshHelper.parse(packet)
-        if (parsed != null) MeshHelper.fresh(parsed[1])
+        if (parsed != null) {
+            MeshHelper.fresh(parsed[1])
+            if (payload.startsWith("MSG|") || payload.startsWith("IMG|")) {
+                MeshOutbox.enqueue(this, packet)
+            }
+        }
         sendPacket(packet)
+        if (btPeers.isEmpty() && (wifiSocket?.peerCount() ?: 0) == 0) {
+            status?.post { status?.text = "Saved locally • waiting for a mesh connection" }
+        }
+    }
+
+    fun sendControl(payload: String, destination: String) {
+        val packet = MeshHelper.wrap(payload, 4, localNodeId, destination)
+        MeshHelper.parse(packet)?.let { MeshHelper.fresh(it[1]) }
+        sendPacket(packet)
+    }
+
+    fun flushOutbox() {
+        if (btPeers.isEmpty() && (wifiSocket?.peerCount() ?: 0) == 0) return
+        val pending = MeshOutbox.pending(this)
+        pending.forEach { sendPacket(it) }
+        if (pending.isNotEmpty()) {
+            runOnUiThread { status?.text = "Sending ${pending.size} queued message(s)…" }
+        }
+    }
+
+    private fun acknowledgePacket(packet: Array<String>) {
+        val body = packet[5]
+        if (body.startsWith("MSG|") || body.startsWith("IMG|")) {
+            sendControl("ACK|${packet[1]}", packet[3])
+        }
     }
 
     fun onLine(raw: String) = runOnUiThread {
@@ -387,15 +419,26 @@ class MainActivity : AppCompatActivity() {
             handlePayload(raw, false)
             return@runOnUiThread
         }
-        if (!MeshHelper.fresh(packet[1])) return@runOnUiThread
+
+        val fresh = MeshHelper.fresh(packet[1])
+        if (!fresh) {
+            acknowledgePacket(packet)
+            return@runOnUiThread
+        }
 
         val isForThisNode = packet[4] == "ALL" || packet[4] == localNodeId
-        if (isForThisNode) handlePayload(packet[5], false)
+        if (isForThisNode) {
+            if (packet[5].startsWith("ACK|")) {
+                MeshOutbox.acknowledge(this, packet[5].removePrefix("ACK|"))
+                status?.text = "Message delivered • ${MeshOutbox.pending(this).size} pending"
+            } else {
+                acknowledgePacket(packet)
+                handlePayload(packet[5], false)
+            }
+        }
 
         val forwarded = MeshHelper.relay(packet)
-        if (forwarded != null && packet[3] != localNodeId) {
-            sendPacket(forwarded)
-        }
+        if (forwarded != null && packet[3] != localNodeId) sendPacket(forwarded)
     }
 
     fun handlePayload(body: String, isMe: Boolean) {
@@ -491,6 +534,7 @@ class MainActivity : AppCompatActivity() {
             wifiSocket?.close()
             wifiSocket = WifiSocketHelper({ onLine(it) }, { message ->
                 runOnUiThread { statusView.text = message }
+                if (message.contains("connected", ignoreCase = true)) flushOutbox()
             })
             wifiSocket?.host()
         }, params(this, 46))
@@ -504,6 +548,7 @@ class MainActivity : AppCompatActivity() {
                         wifiSocket?.close()
                         wifiSocket = WifiSocketHelper({ onLine(it) }, { message ->
                             runOnUiThread { statusView.text = message }
+                            if (message.contains("connected", ignoreCase = true)) flushOutbox()
                         })
                         wifiSocket?.client(ip)
                     }
