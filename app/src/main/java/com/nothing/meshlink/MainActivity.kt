@@ -28,12 +28,15 @@ import com.nothing.meshlink.ThemeHelper.root
 import com.nothing.meshlink.ThemeHelper.text
 import java.io.BufferedReader
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
     val adapter: BluetoothAdapter? by lazy { (getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter }
     val uuid = UUID.fromString("fa87c0d0-afac-11de-8a39-0800200c9a66")
     var btSocket: BluetoothSocket? = null
+    val btPeers = CopyOnWriteArrayList<BluetoothSocket>()
+    val localNodeId by lazy { MeshHelper.nodeId(this) }
     var serverSocket: BluetoothServerSocket? = null
     var currentScreen = "welcome"
     var wifiSocket: WifiSocketHelper? = null
@@ -77,6 +80,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         try { wifiSocket?.close() } catch (_: Exception) {}
+        btPeers.toList().forEach { try { it.close() } catch (_: Exception) {} }; btPeers.clear()
         try { btSocket?.close() } catch (_: Exception) {}
         try { serverSocket?.close() } catch (_: Exception) {}
         super.onDestroy()
@@ -293,21 +297,105 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun showDevices() { deviceList?.removeAllViews(); try { adapter?.bondedDevices?.forEach { d -> deviceList?.addView(btn(this, d.name ?: d.address) { connectDev(d) }, params(this, 40)) } } catch (_: Exception) {} }
-    fun startListen() = thread { try { serverSocket = adapter?.listenUsingRfcommWithServiceRecord("NotHING", uuid); runOnUiThread { status?.text = "Waiting BT…" }; val s = serverSocket!!.accept(); btSocket = s; runOnUiThread { status?.text = "BT Connected!" }; readBt(s) } catch (e: Exception) { runOnUiThread { status?.text = "Err: ${e.message}" } } }
-    fun connectDev(d: BluetoothDevice) = thread { try { val s = d.createRfcommSocketToServiceRecord(uuid); s.connect(); btSocket = s; runOnUiThread { status?.text = "BT: ${d.name}" }; readBt(s) } catch (e: Exception) { runOnUiThread { status?.text = "Fail: ${e.message}" } } }
-    fun readBt(s: BluetoothSocket) = thread { try { val r = BufferedReader(s.inputStream.bufferedReader()); while (s.isConnected) { val l = r.readLine() ?: break; onLine(l) } } catch (_: Exception) {} }
+    fun startListen() = thread(name = "mesh-bt-listener") {
+        try {
+            try { serverSocket?.close() } catch (_: Exception) {}
+            try { adapter?.cancelDiscovery() } catch (_: Exception) {}
+            val listener = adapter?.listenUsingRfcommWithServiceRecord("NotHING", uuid)
+                ?: throw IllegalStateException("Bluetooth is unavailable")
+            serverSocket = listener
+            runOnUiThread { status?.text = "Bluetooth is listening for peers…" }
+            while (!listener.isClosed) {
+                val socket = listener.accept()
+                btSocket = socket
+                btPeers.add(socket)
+                runOnUiThread { status?.text = "Bluetooth peers connected: ${btPeers.size}" }
+                readBt(socket)
+            }
+        } catch (e: Exception) {
+            runOnUiThread {
+                if (currentScreen == "chat") status?.text = "Bluetooth listener stopped: ${e.message ?: "closed"}"
+            }
+        }
+    }
+
+    fun connectDev(device: BluetoothDevice) = thread(name = "mesh-bt-connect") {
+        try {
+            if (btPeers.any { it.isConnected && it.remoteDevice.address == device.address }) {
+                runOnUiThread { status?.text = "Already connected to this device" }
+                return@thread
+            }
+            try { adapter?.cancelDiscovery() } catch (_: Exception) {}
+            val socket = device.createRfcommSocketToServiceRecord(uuid)
+            socket.connect()
+            btSocket = socket
+            btPeers.add(socket)
+            runOnUiThread { status?.text = "Bluetooth connected: ${device.name ?: device.address}" }
+            readBt(socket)
+        } catch (e: Exception) {
+            runOnUiThread { status?.text = "Bluetooth connection failed: ${e.message ?: "unknown"}" }
+        }
+    }
+
+    fun readBt(socket: BluetoothSocket) = thread(name = "mesh-bt-reader") {
+        try {
+            val reader = BufferedReader(socket.inputStream.bufferedReader(Charsets.UTF_8))
+            while (socket.isConnected) {
+                val line = reader.readLine() ?: break
+                onLine(line)
+            }
+        } catch (_: Exception) {
+        } finally {
+            btPeers.remove(socket)
+            try { socket.close() } catch (_: Exception) {}
+            if (btSocket === socket) btSocket = btPeers.lastOrNull()
+            runOnUiThread {
+                if (currentScreen == "chat") status?.text =
+                    if (btPeers.isEmpty()) "Bluetooth disconnected" else "Bluetooth peers connected: ${btPeers.size}"
+            }
+        }
+    }
+
+    fun sendPacket(packet: String) = thread(name = "mesh-packet-send") {
+        val bytes = (packet + "\n").toByteArray(Charsets.UTF_8)
+        btPeers.toList().forEach { socket ->
+            try {
+                synchronized(socket) {
+                    socket.outputStream.write(bytes)
+                    socket.outputStream.flush()
+                }
+            } catch (_: Exception) {
+                btPeers.remove(socket)
+                try { socket.close() } catch (_: Exception) {}
+            }
+        }
+        wifiSocket?.send(packet)
+    }
 
     fun sendText(t: String) { if (t.isEmpty()) return; sendRaw("MSG|$t"); addBubble(t, true, true); input?.setText("") }
     fun sendImage(uri: Uri) { val b64 = ImageHelper.toBase64(this, uri) ?: return; val p = "IMG|$b64"; sendRaw(p); addImgBubble(ImageHelper.toBitmap(b64), true, true, p) }
-    fun sendRaw(p: String) = thread { val line = MeshHelper.wrap(p, 2); try { btSocket?.outputStream?.write((line + "\n").toByteArray()); btSocket?.outputStream?.flush(); wifiSocket?.send(line) } catch (_: Exception) {} }
+    fun sendRaw(payload: String) {
+        val packet = MeshHelper.wrap(payload, 4, localNodeId, "ALL")
+        val parsed = MeshHelper.parse(packet)
+        if (parsed != null) MeshHelper.fresh(parsed[1])
+        sendPacket(packet)
+    }
 
     fun onLine(raw: String) = runOnUiThread {
-        val p = MeshHelper.parse(raw)
-        if (p != null) {
-            if (!MeshHelper.fresh(p[1])) return@runOnUiThread
-            if (p[4] != "ALL" && p[4] != "me") { if ((p[2].toIntOrNull() ?: 1) > 1) sendRaw(p[5]); return@runOnUiThread }
-            handlePayload(p[5], false)
-        } else handlePayload(raw, false)
+        val packet = MeshHelper.parse(raw)
+        if (packet == null) {
+            handlePayload(raw, false)
+            return@runOnUiThread
+        }
+        if (!MeshHelper.fresh(packet[1])) return@runOnUiThread
+
+        val isForThisNode = packet[4] == "ALL" || packet[4] == localNodeId
+        if (isForThisNode) handlePayload(packet[5], false)
+
+        val forwarded = MeshHelper.relay(packet)
+        if (forwarded != null && packet[3] != localNodeId) {
+            sendPacket(forwarded)
+        }
     }
 
     fun handlePayload(body: String, isMe: Boolean) {
