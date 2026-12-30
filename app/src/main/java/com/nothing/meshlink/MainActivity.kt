@@ -77,6 +77,7 @@ class MainActivity : AppCompatActivity() {
     fun checkPerms() {
         val ps = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION)
         if (Build.VERSION.SDK_INT >= 31) { ps.add(Manifest.permission.BLUETOOTH_CONNECT); ps.add(Manifest.permission.BLUETOOTH_SCAN) }
+        if (Build.VERSION.SDK_INT >= 33) ps.add(Manifest.permission.NEARBY_WIFI_DEVICES)
         val miss = ps.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (miss.isNotEmpty()) requestPermissions(miss.toTypedArray(), 100)
     }
@@ -220,15 +221,44 @@ class MainActivity : AppCompatActivity() {
 
     fun sendText(t: String) { if (t.isEmpty()) return; sendRaw("MSG|$t"); addBubble(t, true, true); input?.setText("") }
     fun sendImage(uri: Uri) { val b64 = ImageHelper.toBase64(this, uri) ?: return; val p = "IMG|$b64"; sendRaw(p); addImgBubble(ImageHelper.toBitmap(b64), true, true, p) }
-    fun sendRaw(p: String) = thread { val line = MeshHelper.wrap(p, 2); try { btSocket?.outputStream?.write((line + "\n").toByteArray()); btSocket?.outputStream?.flush(); wifiSocket?.send(line) } catch (_: Exception) {} }
+    fun sendRaw(payload: String) {
+        val packet = MeshHelper.wrap(payload, 2)
+        val parsed = MeshHelper.parse(packet) ?: return
+        // Mark our own packet before sending so an echoed copy is not shown twice.
+        MeshHelper.fresh(parsed[1])
+        transmitMesh(packet)
+    }
+
+    private fun transmitMesh(packet: String) = thread {
+        try {
+            btSocket?.outputStream?.write((packet + "\n").toByteArray())
+            btSocket?.outputStream?.flush()
+        } catch (_: Exception) {}
+        // WifiSocketHelper handles its own background write.
+        wifiSocket?.send(packet)
+    }
+
+    private fun relayMesh(packet: Array<String>) {
+        val forwarded = MeshHelper.forward(packet) ?: return
+        transmitMesh(forwarded)
+    }
 
     fun onLine(raw: String) = runOnUiThread {
-        val p = MeshHelper.parse(raw)
-        if (p != null) {
-            if (!MeshHelper.fresh(p[1])) return@runOnUiThread
-            if (p[4] != "ALL" && p[4] != "me") { if ((p[2].toIntOrNull() ?: 1) > 1) sendRaw(p[5]); return@runOnUiThread }
-            handlePayload(p[5], false)
-        } else handlePayload(raw, false)
+        val packet = MeshHelper.parse(raw)
+        if (packet == null) {
+            handlePayload(raw, false)
+            return@runOnUiThread
+        }
+
+        // The same packet can arrive through Bluetooth and Wi-Fi. Process it once.
+        if (!MeshHelper.fresh(packet[1])) return@runOnUiThread
+
+        if (packet[4] == "ALL" || packet[4] == "me") {
+            handlePayload(packet[5], false)
+        }
+
+        // Relay without changing the packet ID; TTL and the replay cache stop loops.
+        relayMesh(packet)
     }
 
     fun handlePayload(body: String, isMe: Boolean) {
