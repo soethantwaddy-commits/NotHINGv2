@@ -294,8 +294,7 @@ val glow2 = View(this).apply {
             background = GradientDrawable().apply {
                 setColor(panel)
                 cornerRadius = dp(16).toFloat()
-                setStroke(dp(1), mint.copy(alpha = 0.3f))
-            }
+                setStroke(dp(1), Color.argb(80, 0, 230, 190))
             setOnClickListener { item.third() }
         }
         card.addView(ImageView(this).apply {
