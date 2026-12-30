@@ -238,51 +238,93 @@ val glow2 = View(this).apply {
     // ================= 2. MAIN MENU =================
 
     private fun showMainMenu() {
-        val root = makeRoot()
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            isVerticalScrollBarEnabled = false
+    val root = makeRoot()
+    val scroll = ScrollView(this).apply {
+        isFillViewport = true
+        isVerticalScrollBarEnabled = false
+    }
+    val content = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(dp(16), dp(16), dp(16), dp(16))
+    }
+
+    val logo = ImageView(this).apply {
+        setImageResource(R.drawable.meshlink_logo)
+        scaleType = ImageView.ScaleType.FIT_CENTER
+    }
+    content.addView(logo, LinearLayout.LayoutParams(dp(80), dp(80)))
+
+    val brand = makeText(getString(R.string.app_brand), 26f, mint)
+    brand.setTypeface(null, Typeface.BOLD)
+    content.addView(brand)
+
+    val tagline = makeText(getString(R.string.tagline), 13f, gray)
+    tagline.setPadding(0, dp(6), 0, dp(16))
+    content.addView(tagline)
+
+    // Grid 4x2
+    val items = listOf(
+        Triple("Home", R.drawable.ic_nav_home) { showMainMenu() },
+        Triple(getString(R.string.menu_chat), R.drawable.ic_nav_chat) { showBluetoothUI(); checkPermissions() },
+        Triple("Bluetooth", R.drawable.ic_nav_bluetooth) { showBluetoothUI(); checkPermissions() },
+        Triple(getString(R.string.menu_settings), R.drawable.ic_nav_settings) { showSettings() },
+        Triple(getString(R.string.menu_contacts), R.drawable.ic_nav_contacts) { showContactsScreen() },
+        Triple("Radar", R.drawable.ic_nav_radar) { showWifiScreen() },
+        Triple(getString(R.string.menu_wifi), R.drawable.ic_nav_wifi) { showWifiScreen() },
+        Triple(getString(R.string.menu_mesh), R.drawable.ic_nav_mesh) { showMeshScreen() }
+    )
+
+    var row: LinearLayout? = null
+    items.forEachIndexed { index, item ->
+        if (index % 4 == 0) {
+            row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                weightSum = 4f
+            }
+            content.addView(row, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) })
         }
-        val content = LinearLayout(this).apply {
+        val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(6), dp(12), dp(6), dp(12))
+            background = GradientDrawable().apply {
+                setColor(panel)
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), mint.copy(alpha = 0.3f))
+            }
+            setOnClickListener { item.third() }
         }
+        card.addView(ImageView(this).apply {
+            setImageResource(item.second)
+            setColorFilter(mint)
+        }, LinearLayout.LayoutParams(dp(28), dp(28)))
 
-        val logo = ImageView(this).apply {
-            setImageResource(R.drawable.meshlink_logo)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-        }
-        content.addView(logo, LinearLayout.LayoutParams(dp(105), dp(105)))
+        card.addView(makeText(item.first, 11f, Color.WHITE).apply {
+            setPadding(0, dp(6), 0, 0)
+        })
 
-        val brand = makeText(getString(R.string.app_brand), 28f, mint)
-        brand.setTypeface(null, Typeface.BOLD)
-        content.addView(brand)
+        row?.addView(card, LinearLayout.LayoutParams(0, dp(95), 1f).apply {
+            marginEnd = if (index % 4 == 3) 0 else dp(8)
+        })
+    }
 
-        content.addView(makeText(getString(R.string.app_subtitle), 23f))
+    // Bottom Buttons
+    content.addView(makeButton(getString(R.string.menu_about)) { showAbout() }, buttonParams())
+    content.addView(makeButton(getString(R.string.settings_language)) { showSettings() }, buttonParams())
 
-        val tagline = makeText(getString(R.string.tagline), 14f, gray)
-        tagline.setPadding(0, dp(8), 0, dp(25))
-        content.addView(tagline)
+    val footer = makeText(getString(R.string.just_nothing), 13f, mint)
+    footer.setPadding(0, dp(24), 0, dp(10))
+    content.addView(footer)
 
-        content.addView(makeButton(getString(R.string.menu_chat)) {
-            showBluetoothUI(); checkPermissions()
-        }, buttonParams())
-
-        content.addView(makeButton(getString(R.string.menu_wifi)) { showWifiScreen() }, buttonParams())
-        content.addView(makeButton(getString(R.string.menu_mesh)) { showMeshScreen() }, buttonParams())
-        content.addView(makeButton(getString(R.string.menu_contacts)) { showContactsScreen() }, buttonParams())
-        content.addView(makeButton(getString(R.string.menu_settings)) { showSettings() }, buttonParams())
-        content.addView(makeButton(getString(R.string.menu_about)) { showAbout() }, buttonParams())
-
-        val footer = makeText(getString(R.string.just_nothing), 13f, mint)
-        footer.setPadding(0, dp(24), 0, dp(10))
-        content.addView(footer)
-
-        scroll.addView(content)
-        root.addView(scroll, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
-        ))
-        setScreen(root)
+    scroll.addView(content)
+    root.addView(scroll, LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+    ))
+    setScreen(root)
     }
 
     // ================= 3. BLUETOOTH CHAT =================
