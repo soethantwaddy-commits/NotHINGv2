@@ -8,6 +8,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import kotlin.math.ceil
+import java.util.concurrent.ConcurrentHashMap
+import java.io.RandomAccessFile
+import java.io.File
+import android.provider.OpenableColumns
+import android.database.Cursor
 import android.os.Build
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -430,6 +436,160 @@ class WifiSocketHelper(private val onLine: (String) -> Unit, private val onSt: (
     }
 
     fun peerCount(): Int = peers.size
+}
+
+class FileTransferManager(
+    private val ctx: Context,
+    private val onStatus: (String) -> Unit,
+    private val onReceived: (File) -> Unit
+) {
+    companion object {
+        const val MAX_FILE_BYTES = 100L * 1024L * 1024L
+        const val CHUNK_BYTES = 12 * 1024
+    }
+
+    private data class Incoming(
+        val file: File,
+        val size: Long,
+        val chunks: Int,
+        val chunkSize: Int,
+        val received: java.util.BitSet = java.util.BitSet()
+    )
+
+    private val incoming = ConcurrentHashMap<String, Incoming>()
+
+    fun send(uri: Uri, sendPacket: (String) -> Unit) = thread(name = "mesh-file-send") {
+        try {
+            val name = displayName(uri).ifBlank { "shared_file" }
+            val size = fileSize(uri)
+            if (size < 0 || size > MAX_FILE_BYTES) {
+                onStatus("File must be smaller than 100 MB")
+                return@thread
+            }
+            val transferId = UUID.randomUUID().toString()
+            val chunkCount = ceil(size.toDouble() / CHUNK_BYTES).toInt()
+            val encodedName = Base64.encodeToString(name.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+            sendPacket("FILE_BEGIN|$transferId|$encodedName|$size|$chunkCount|$CHUNK_BYTES")
+            ctx.contentResolver.openInputStream(uri)?.use { input ->
+                val buffer = ByteArray(CHUNK_BYTES)
+                var index = 0
+                while (index < chunkCount) {
+                    var count = 0
+                    while (count < buffer.size) {
+                        val read = input.read(buffer, count, buffer.size - count)
+                        if (read < 0) break
+                        count += read
+                    }
+                    if (count == 0) break
+                    val encoded = Base64.encodeToString(buffer.copyOf(count), Base64.NO_WRAP)
+                    sendPacket("FILE_PART|$transferId|$index|$encoded")
+                    index++
+                    onStatus("Sending $name • $index/$chunkCount")
+                }
+                if (index == chunkCount) {
+                    sendPacket("FILE_END|$transferId")
+                    onStatus("File sent: $name")
+                } else {
+                    onStatus("File send stopped before completion")
+                }
+            } ?: onStatus("Unable to open selected file")
+        } catch (e: Exception) {
+            onStatus("File transfer failed: ${e.message ?: "unknown"}")
+        }
+    }
+
+    fun receive(payload: String) {
+        val parts = payload.split("|", limit = 5)
+        when (parts.firstOrNull()) {
+            "FILE_BEGIN" -> {
+                if (parts.size < 6) return
+                try {
+                    val id = parts[1]
+                    val name = String(Base64.decode(parts[2], Base64.DEFAULT), Charsets.UTF_8)
+                    val size = parts[3].toLong()
+                    val chunks = parts[4].toInt()
+                    val chunkSize = parts[5].toInt()
+                    if (size < 0 || size > MAX_FILE_BYTES || chunks < 0 ||
+                        chunkSize !in 1024..CHUNK_BYTES) {
+                        onStatus("Rejected invalid file transfer")
+                        return
+                    }
+                    val folder = File(ctx.cacheDir, "mesh_incoming").apply { mkdirs() }
+                    val file = File(folder, "${id}.part")
+                    RandomAccessFile(file, "rw").use { it.setLength(size) }
+                    incoming[id] = Incoming(file, size, chunks, chunkSize)
+                    onStatus("Receiving $name • 0/$chunks")
+                } catch (_: Exception) {
+                    onStatus("Invalid file transfer header")
+                }
+            }
+            "FILE_PART" -> {
+                if (parts.size < 4) return
+                val transfer = incoming[parts[1]] ?: return
+                try {
+                    val index = parts[2].toInt()
+                    if (index !in 0 until transfer.chunks || transfer.received.get(index)) return
+                    val bytes = Base64.decode(parts[3], Base64.DEFAULT)
+                    val offset = index.toLong() * transfer.chunkSize
+                    if (offset + bytes.size > transfer.size || bytes.size > transfer.chunkSize) return
+                    RandomAccessFile(transfer.file, "rw").use {
+                        it.seek(offset)
+                        it.write(bytes)
+                    }
+                    transfer.received.set(index)
+                    onStatus("Receiving file • ${transfer.received.cardinality()}/${transfer.chunks}")
+                    if (transfer.received.cardinality() == transfer.chunks) finish(parts[1], transfer)
+                } catch (_: Exception) {
+                    onStatus("A file chunk could not be saved")
+                }
+            }
+            "FILE_END" -> {
+                val transfer = incoming[parts.getOrNull(1)] ?: return
+                if (transfer.received.cardinality() == transfer.chunks) finish(parts[1], transfer)
+                else onStatus("File incomplete • ${transfer.received.cardinality()}/${transfer.chunks} chunks")
+            }
+        }
+    }
+
+    private fun finish(id: String, transfer: Incoming) {
+        if (incoming.remove(id) == null) return
+        try {
+            val outputDir = File(
+                ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: ctx.filesDir,
+                "NotHING_Received"
+            ).apply { mkdirs() }
+            val output = File(outputDir, "NotHING_${System.currentTimeMillis()}_$id")
+            if (!transfer.file.renameTo(output)) {
+                transfer.file.copyTo(output, overwrite = true)
+                transfer.file.delete()
+            }
+            onStatus("File received: ${output.name}")
+            onReceived(output)
+        } catch (e: Exception) {
+            onStatus("Could not save received file: ${e.message ?: "unknown"}")
+        }
+    }
+
+    private fun displayName(uri: Uri): String {
+        var result = ""
+        var cursor: Cursor? = null
+        try {
+            cursor = ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            if (cursor?.moveToFirst() == true) {
+                val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (column >= 0) result = cursor.getString(column) ?: ""
+            }
+        } catch (_: Exception) {
+        } finally { cursor?.close() }
+        return result
+    }
+
+    private fun fileSize(uri: Uri): Long {
+        return try {
+            ctx.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
+                ?: -1L
+        } catch (_: Exception) { -1L }
+    }
 }
 
 class WifiDirectHelper(private val ctx: Context) {
