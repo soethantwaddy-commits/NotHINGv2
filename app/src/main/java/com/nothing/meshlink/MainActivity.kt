@@ -394,7 +394,7 @@ class MainActivity : AppCompatActivity() {
     fun sendPacket(packet: String) {
         try {
             packetExecutor.execute {
-                val bytes = (packet + "\\n").toByteArray(Charsets.UTF_8)
+                val bytes = (packet + "\n").toByteArray(Charsets.UTF_8)
                 btPeers.toList().forEach { socket ->
                     try {
                         synchronized(socket) {
