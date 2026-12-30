@@ -312,13 +312,15 @@ class MainActivity : AppCompatActivity() {
     fun showDevices() { deviceList?.removeAllViews(); try { adapter?.bondedDevices?.forEach { d -> deviceList?.addView(btn(this, d.name ?: d.address) { connectDev(d) }, params(this, 40)) } } catch (_: Exception) {} }
     fun startListen() = thread(name = "mesh-bt-listener") {
         try {
-            try { serverSocket?.close() } catch (_: Exception) {}
+            val previousServer = serverSocket
+            serverSocket = null
+            try { previousServer?.close() } catch (_: Exception) {}
             try { adapter?.cancelDiscovery() } catch (_: Exception) {}
             val listener = adapter?.listenUsingRfcommWithServiceRecord("NotHING", uuid)
                 ?: throw IllegalStateException("Bluetooth is unavailable")
             serverSocket = listener
             runOnUiThread { status?.text = "Bluetooth is listening for peers…" }
-            while (!listener.isClosed) {
+            while (serverSocket === listener) {
                 val socket = listener.accept()
                 btSocket = socket
                 btPeers.add(socket)
