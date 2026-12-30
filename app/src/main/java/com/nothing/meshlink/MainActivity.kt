@@ -263,7 +263,6 @@ val glow2 = View(this).apply {
     tagline.setPadding(0, dp(6), 0, dp(16))
     content.addView(tagline)
 
-    // Grid 4x2
     val items = listOf(
         Triple("Home", R.drawable.ic_nav_home) { showMainMenu() },
         Triple(getString(R.string.menu_chat), R.drawable.ic_nav_chat) { showBluetoothUI(); checkPermissions() },
@@ -295,7 +294,8 @@ val glow2 = View(this).apply {
                 setColor(panel)
                 cornerRadius = dp(16).toFloat()
                 setStroke(dp(1), Color.argb(80, 0, 230, 190))
-            setOnClickListener { item.third() }
+            }
+            setOnClickListener { item.third.invoke() }
         }
         card.addView(ImageView(this).apply {
             setImageResource(item.second)
@@ -311,7 +311,6 @@ val glow2 = View(this).apply {
         })
     }
 
-    // Bottom Buttons
     content.addView(makeButton(getString(R.string.menu_about)) { showAbout() }, buttonParams())
     content.addView(makeButton(getString(R.string.settings_language)) { showSettings() }, buttonParams())
 
