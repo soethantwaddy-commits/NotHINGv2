@@ -430,7 +430,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun acknowledgePacket(packet: Array<String>) {
         val body = packet[5]
-        if (body.startsWith("MSG|") || body.startsWith("IMG|")) {
+        val addressedHere = packet[4] == "ALL" || packet[4] == localNodeId
+        if (packet[3] != localNodeId && addressedHere &&
+            (body.startsWith("MSG|") || body.startsWith("IMG|") || body.startsWith("ENC1|"))) {
             sendControl("ACK|${packet[1]}", packet[3])
         }
     }
