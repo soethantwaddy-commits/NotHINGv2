@@ -445,7 +445,7 @@ class MainActivity : AppCompatActivity() {
         if (t.isEmpty()) return
         val quote = replyQuote
         val outgoing = if (quote.isNullOrBlank()) t else "↪ $quote\n$t"
-        if (!sendRaw("MSG|$outgoing")) return
+        if (!sendRaw(MessagePayload.encodeText(outgoing))) return
         addBubble(outgoing, true, true)
         replyQuote = null
         input?.hint = getString(R.string.bt_hint)
@@ -459,7 +459,7 @@ class MainActivity : AppCompatActivity() {
     }
     fun sendRaw(payload: String, waitForWrite: Boolean = false): Boolean {
         val securePayload = if (MessageCrypto.isEnabled(this) &&
-            (payload.startsWith("MSG|") || payload.startsWith("IMG|"))) {
+            (payload.startsWith("MSG|") || payload.startsWith("MSG64|") || payload.startsWith("IMG|"))) {
             MessageCrypto.encrypt(this, payload) ?: run {
                 status?.post { status?.text = "Encryption failed • message not sent" }
                 return false
@@ -513,7 +513,7 @@ class MainActivity : AppCompatActivity() {
         val body = packet[5]
         val addressedHere = packet[4] == "ALL" || packet[4] == localNodeId
         if (packet[3] != localNodeId && addressedHere &&
-            (body.startsWith("MSG|") || body.startsWith("IMG|") || body.startsWith("ENC1|"))) {
+            (body.startsWith("MSG|") || body.startsWith("MSG64|") || body.startsWith("IMG|") || body.startsWith("ENC1|"))) {
             sendControl("ACK|${packet[1]}", packet[3])
         }
     }
@@ -541,7 +541,7 @@ class MainActivity : AppCompatActivity() {
                 packet[5].startsWith("READ|") -> {
                     status?.text = "Message read by peer"
                 }
-                packet[5].startsWith("MSG|") || packet[5].startsWith("IMG|") ||
+                packet[5].startsWith("MSG|") || packet[5].startsWith("MSG64|") || packet[5].startsWith("IMG|") ||
                     packet[5].startsWith("ENC1|") -> {
                     MeshReceipts.recordIncoming(this, packet[1], packet[3])
                     acknowledgePacket(packet)
@@ -565,6 +565,9 @@ class MainActivity : AppCompatActivity() {
             }
         } else body
         when {
+            decoded.startsWith("MSG64|") -> addBubble(
+                MessagePayload.decodeText(decoded) ?: "[Invalid message]", isMe, !isMe
+            )
             decoded.startsWith("MSG|") -> addBubble(decoded.removePrefix("MSG|"), isMe, !isMe)
             decoded.startsWith("IMG|") -> addImgBubble(
                 ImageHelper.toBitmap(decoded.removePrefix("IMG|")), isMe, !isMe, decoded
