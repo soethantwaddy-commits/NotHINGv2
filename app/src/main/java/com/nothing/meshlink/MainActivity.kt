@@ -71,7 +71,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         if (::wifiHelper.isInitialized) wifiHelper.unregister()
-        if (::radar.isInitialized) radar.stop(adapter)
+        radar.stop(adapter)
         super.onPause()
     }
 
