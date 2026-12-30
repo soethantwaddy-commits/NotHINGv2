@@ -417,9 +417,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    fun sendPacket(packet: String, waitForWrite: Boolean = false) {
-        try {
-            val task = packetExecutor.submit {
+    fun sendPacket(packet: String, waitForWrite: Boolean = false): Boolean {
+        return try {
+            val task = packetExecutor.submit<Boolean> {
+                var sent = false
                 val bytes = (packet + "\n").toByteArray(Charsets.UTF_8)
                 btPeers.toList().forEach { socket ->
                     try {
@@ -427,15 +428,17 @@ class MainActivity : AppCompatActivity() {
                             socket.outputStream.write(bytes)
                             socket.outputStream.flush()
                         }
+                        sent = true
                     } catch (_: Exception) {
                         btPeers.remove(socket)
                         try { socket.close() } catch (_: Exception) {}
                     }
                 }
-                wifiSocket?.send(packet, waitForWrite)
+                if (wifiSocket?.send(packet, waitForWrite) == true) sent = true
+                sent
             }
-            if (waitForWrite) task.get()
-        } catch (_: Exception) {}
+            if (waitForWrite) task.get() else true
+        } catch (_: Exception) { false }
     }
 
     fun sendText(t: String) {
@@ -471,7 +474,11 @@ class MainActivity : AppCompatActivity() {
                 MeshOutbox.enqueue(this, packet)
             }
         }
-        sendPacket(packet, waitForWrite)
+        val transportAccepted = sendPacket(packet, waitForWrite)
+        if (waitForWrite && !transportAccepted) {
+            status?.post { status?.text = "Connection lost • file transfer stopped" }
+            return false
+        }
         if (btPeers.isEmpty() && (wifiSocket?.peerCount() ?: 0) == 0) {
             status?.post { status?.text = "Saved locally • waiting for a mesh connection" }
         }
