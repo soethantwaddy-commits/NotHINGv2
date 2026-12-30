@@ -208,3 +208,53 @@ class RadarScan(private val ctx: Context, private val onFound: (String, String, 
         try { bt?.bluetoothLeScanner?.stopScan(cb) } catch (_: Exception) {}; onSt("Stopped")
     }
 }
+
+
+object AppBackup {
+    data class RestoredData(
+        val buddies: Set<String>,
+        val history: List<Pair<Boolean, String>>,
+        val soundEnabled: Boolean
+    )
+
+    fun encode(ctx: Context, history: List<Pair<Boolean, String>>): String {
+        val prefs = ctx.getSharedPreferences("nothing_prefs", 0)
+        val buddies = JSONArray()
+        (prefs.getStringSet("contacts", emptySet()) ?: emptySet()).sorted().forEach { buddies.put(it) }
+        val messages = JSONArray()
+        history.takeLast(60).forEach { (mine, body) ->
+            messages.put(JSONObject().apply { put("mine", mine); put("body", body) })
+        }
+        return JSONObject().apply {
+            put("format", "nothING-meshlink-backup")
+            put("version", 1)
+            put("createdAt", System.currentTimeMillis())
+            put("buddies", buddies)
+            put("history", messages)
+            put("soundEnabled", prefs.getBoolean("sound_enabled", true))
+        }.toString(2)
+    }
+
+    fun decode(raw: String): RestoredData? = try {
+        if (raw.length > 12 * 1024 * 1024) return null
+        val root = JSONObject(raw)
+        if (root.optString("format") != "nothING-meshlink-backup" || root.optInt("version") != 1) return null
+        val buddiesJson = root.optJSONArray("buddies") ?: return null
+        val historyJson = root.optJSONArray("history") ?: return null
+        if (buddiesJson.length() > 200 || historyJson.length() > 60) return null
+        val buddies = linkedSetOf<String>()
+        for (i in 0 until buddiesJson.length()) {
+            val name = buddiesJson.optString(i).trim()
+            if (name.isNotEmpty() && name.length <= 80) buddies.add(name)
+        }
+        val history = mutableListOf<Pair<Boolean, String>>()
+        for (i in 0 until historyJson.length()) {
+            val item = historyJson.optJSONObject(i) ?: continue
+            val body = item.optString("body")
+            if (body.length <= 250_000) history.add(Pair(item.optBoolean("mine"), body))
+        }
+        RestoredData(buddies, history, root.optBoolean("soundEnabled", true))
+    } catch (_: Exception) {
+        null
+    }
+}
