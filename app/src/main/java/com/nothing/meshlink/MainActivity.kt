@@ -119,6 +119,7 @@ class MainActivity : AppCompatActivity() {
         try { btSocket?.close() } catch (_: Exception) {}
         try { serverSocket?.close() } catch (_: Exception) {}
         packetExecutor.shutdown()
+        try { sound.release() } catch (_: Exception) {}
         super.onDestroy()
     }
 
