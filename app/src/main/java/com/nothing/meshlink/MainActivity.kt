@@ -1,4 +1,3 @@
-
 package com.nothing.meshlink
 
 import android.Manifest
@@ -223,7 +222,6 @@ class MainActivity : Activity() {
                 cornerRadius = dp(18).toFloat()
             }
 
-            // Only Get Started opens Main Menu.
             setOnClickListener {
                 showMainMenu()
             }
@@ -779,4 +777,5 @@ class MainActivity : Activity() {
                 }
 
             } catch (e: IOException) {
-
+                runOnUiThread {
+                 
