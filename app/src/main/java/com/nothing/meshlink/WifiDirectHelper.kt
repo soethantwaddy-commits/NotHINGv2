@@ -1,11 +1,10 @@
 package com.nothing.meshlink
 
 import android.content.Context
+import android.net.wifi.p2p.WifiP2pConfig
 import android.net.wifi.p2p.WifiP2pDevice
 import android.net.wifi.p2p.WifiP2pManager
-import android.net.wifi.p2p.WifiP2pConfig
 import android.os.Looper
-
 class WifiDirectHelper(private val context: Context) {
     private val manager: WifiP2pManager? =
         context.getSystemService(Context.WIFI_P2P_SERVICE) as? WifiP2pManager
