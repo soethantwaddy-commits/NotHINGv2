@@ -270,6 +270,50 @@ object ImageHelper {
     } catch (_: Exception) { null }
 }
 
+object MeshReceipts {
+    private const val KEY = "mesh_unread_receipts"
+
+    @Synchronized
+    fun recordIncoming(ctx: Context, messageId: String, senderId: String) {
+        val prefs = ctx.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
+        val entries = read(LocalVault.decrypt(prefs.getString(KEY, null)))
+        if (entries.none { it.optString("id") == messageId }) {
+            entries.add(JSONObject().put("id", messageId).put("sender", senderId))
+        }
+        while (entries.size > 200) entries.removeAt(0)
+        LocalVault.encrypt(JSONArray(entries).toString())?.let {
+            prefs.edit().putString(KEY, it).apply()
+        }
+    }
+
+    @Synchronized
+    fun unread(ctx: Context): List<Pair<String, String>> {
+        val prefs = ctx.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
+        return read(LocalVault.decrypt(prefs.getString(KEY, null)))
+            .map { Pair(it.optString("id"), it.optString("sender")) }
+    }
+
+    @Synchronized
+    fun markRead(ctx: Context, messageId: String) {
+        val prefs = ctx.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
+        val entries = read(LocalVault.decrypt(prefs.getString(KEY, null)))
+        entries.removeAll { it.optString("id") == messageId }
+        LocalVault.encrypt(JSONArray(entries).toString())?.let {
+            prefs.edit().putString(KEY, it).apply()
+        }
+    }
+
+    private fun read(raw: String?): MutableList<JSONObject> {
+        val entries = mutableListOf<JSONObject>()
+        if (raw.isNullOrBlank()) return entries
+        return try {
+            val array = JSONArray(raw)
+            for (index in 0 until array.length()) entries.add(array.getJSONObject(index))
+            entries
+        } catch (_: Exception) { entries }
+    }
+}
+
 object MeshHelper {
     private val seen = LinkedHashSet<String>()
     private const val ID_KEY = "mesh_node_id"
