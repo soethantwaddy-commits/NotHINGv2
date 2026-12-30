@@ -194,7 +194,8 @@ object ChatStorage {
     fun save(ctx: Context, list: List<Pair<Boolean, String>>) {
         val arr = JSONArray()
         list.takeLast(60).forEach { (m, t) -> arr.put(JSONObject().apply { put("m", m); put("t", t) }) }
-        ctx.getSharedPreferences("nothing_prefs", 0).edit().putString(KEY, LocalVault.encrypt(arr.toString()) ?: arr.toString()).apply()
+        val encrypted = LocalVault.encrypt(arr.toString()) ?: return
+        ctx.getSharedPreferences("nothing_prefs", 0).edit().putString(KEY, encrypted).apply()
     }
     fun load(ctx: Context): MutableList<Pair<Boolean, String>> {
         val out = mutableListOf<Pair<Boolean, String>>()
@@ -224,15 +225,16 @@ object MeshOutbox {
         val id = MeshHelper.parse(packet)?.get(1) ?: return
         if (list.none { MeshHelper.parse(it)?.get(1) == id }) list.add(packet)
         while (list.size > LIMIT) list.removeAt(0)
-        prefs.edit().putString(KEY, LocalVault.encrypt(JSONArray(list).toString()) ?: JSONArray(list).toString()).apply()
+        val encrypted = LocalVault.encrypt(JSONArray(list).toString()) ?: return
+        prefs.edit().putString(KEY, encrypted).apply()
     }
 
     @Synchronized
     fun acknowledge(ctx: Context, messageId: String) {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val list = read(prefs.getString(KEY, null))
+        val list = read(LocalVault.decrypt(prefs.getString(KEY, null)))
         list.removeAll { MeshHelper.parse(it)?.get(1) == messageId }
-        prefs.edit().putString(KEY, JSONArray(list).toString()).apply()
+        LocalVault.encrypt(JSONArray(list).toString())?.let { encrypted -> prefs.edit().putString(KEY, encrypted).apply() }
     }
 
     @Synchronized
