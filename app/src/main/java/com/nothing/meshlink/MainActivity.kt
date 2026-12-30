@@ -440,7 +440,38 @@ private var radarList: LinearLayout? = null
         root.addView(makeButton(getString(R.string.back_menu)) { showMainMenu() }, buttonParams())
         setScreen(root)
     }
+private fun showRadarScreen() {
+    currentScreen = "radar"
+    val root = makeRoot()
+    root.addView(makeText("Radar Scan", 26f, mint))
+    radarStatus = makeText("Tap Start to scan", 14f, gray)
+    root.addView(radarStatus)
+    radarList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    root.addView(ScrollView(this).apply { addView(radarList) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+    root.addView(makeButton("Start Scan") {
+        radar.start(adapter)
+    }, buttonParams())
+    root.addView(makeButton("Stop Scan") {
+        radar.stop(adapter)
+    }, buttonParams())
+    root.addView(makeButton(getString(R.string.back_menu)) { showMainMenu() }, buttonParams())
+    setScreen(root)
+}
 
+private fun addRadarDevice(name: String, addr: String, type: String) {
+    val row = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(10), dp(8), dp(10), dp(8))
+        background = GradientDrawable().apply {
+            setColor(panel); cornerRadius = dp(10).toFloat(); setStroke(dp(1), Color.argb(80, 0, 230, 190))
+        }
+    }
+    row.addView(makeText(name, 15f, Color.WHITE))
+    row.addView(makeText("$type • $addr", 12f, gray))
+    radarList?.addView(row, LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+    ).apply { bottomMargin = dp(6) })
+}
     private fun showContactsScreen() {
         currentScreen = "contacts"
         val root = makeRoot()
