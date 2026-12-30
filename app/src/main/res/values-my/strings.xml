@@ -42,4 +42,12 @@
     <string name="about_title">NotHING အကြောင်း</string>
     <string name="about_desc">NotHING MeshLink\n\nနေရာမရွေး ချိတ်ဆက်ထားပါ\n\nဖန်တီးသူ: JUST NotHING</string>
     <string name="settings_info">NotHING MeshLink\n\nဗားရှင်း 1.0.0\n\nဖန်တီးသူ: JUST NotHING\n\nအော့ဖ်လိုင်း ဆက်သွယ်ရေး ပရောဂျက်။</string>
+    <string name="about_purpose_title">ရည်ရွယ်ချက်</string>
+    <string name="about_purpose">အင်တာနက်မရှိသည့်အချိန်မှာတောင် လူအချင်းချင်း အဆက်အသွယ်မပြတ်စေရန်။</string>
+    <string name="about_app_title">NotHING MESHLINK အကြောင်း</string>
+    <string name="about_app_body">NotHING MeshLink သည် အင်တာနက်ကို အားမကိုးဘဲ အနီးအနားရှိ ဖုန်းများအချင်းချင်း ဆက်သွယ်နိုင်ရန် ရည်ရွယ်ဖန်တီးထားသော Offline Communication App ဖြစ်သည်။ Bluetooth နှင့် Wi-Fi Direct နည်းပညာများကို အသုံးပြုပြီး ချိတ်ဆက်ထားသော စက်များအကြား Mesh Relay စနစ်ကိုလည်း ဆက်လက်ဖွံ့ဖြိုးတိုးတက်စေရန် ရည်ရွယ်ထားသည်။\n\nကျွန်ုပ်တို့၏ ရည်မှန်းချက်မှာ ရိုးရှင်းပါသည်။ အကွာအဝေးကြောင့် အဆက်အသွယ်မပြတ်တောက်စေရန်။</string>
+    <string name="about_developer_title">ဖန်တီးသူ</string>
+    <string name="about_developer">SoE tHANt WADDY</string>
+    <string name="about_copyright_title">မူပိုင်ခွင့်</string>
+    <string name="about_copyright">© NotHING</string>
 </resources>
