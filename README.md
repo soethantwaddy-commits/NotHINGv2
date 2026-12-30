@@ -18,14 +18,14 @@ An Android-native Kotlin app for nearby offline communication. The project uses 
 ## Known limitations
 
 - Mesh routing is TTL-limited flooding, not shortest-path routing or a fully autonomous ad-hoc mesh. Devices still need to establish Bluetooth or Wi-Fi Direct links.
-- Automatic Bluetooth/Wi-Fi transport switching and automatic background reconnection are not implemented.
+- Automatic Bluetooth/Wi-Fi transport switching, a persistent foreground connection service, and automatic background reconnection are not implemented. Android may suspend or terminate connections when the app is backgrounded; keep the app open during active transfers.
 - Shared-key encryption currently protects text and image messages. File and voice-note transfers are not encrypted by that shared key.
 - Shared-key setup is manual; there is no automatic public-key exchange, device verification, or key fingerprint confirmation.
 - File transfer currently has no resume/retry protocol for missing chunks.
 - Live voice calls are not implemented. Voice notes are recorded and sent as files.
 - Real-device testing across two or more Android phones is still required, especially for Wi-Fi Direct group behavior, multi-hop relaying, and large transfers.
 
-These limitations are stated explicitly so the app does not imply that untested capabilities are complete.
+These limitations are stated explicitly so the app does not imply that untested capabilities are complete. See [the real-device verification checklist](docs/DEVICE_TEST_PLAN.md) before treating the mesh features as field-tested.
 
 ## Build
 
