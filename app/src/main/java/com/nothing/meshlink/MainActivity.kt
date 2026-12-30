@@ -585,7 +585,12 @@ class MainActivity : AppCompatActivity() {
             true
         }
         messages?.addView(LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = if (me) Gravity.END else Gravity.START; addView(b) })
-        if (save) { history.add(Pair(me, t)); ChatStorage.save(this, history); sound.send() } else sound.recv()
+        if (save) {
+            history.add(Pair(me, t))
+            while (history.size > 60) history.removeAt(0)
+            ChatStorage.save(this, history)
+            sound.send()
+        } else sound.recv()
         msgScroll?.post { msgScroll?.fullScroll(View.FOCUS_DOWN) }
     }
 
@@ -673,7 +678,12 @@ class MainActivity : AppCompatActivity() {
         if (bmp == null) return
         val iv = ImageView(this).apply { setImageBitmap(bmp); adjustViewBounds = true }
         messages?.addView(LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = if (me) Gravity.END else Gravity.START; addView(iv, LinearLayout.LayoutParams(dp(this@MainActivity, 160), dp(this@MainActivity, 160))) })
-        if (save) { history.add(Pair(me, payload)); ChatStorage.save(this, history); sound.send() } else sound.recv()
+        if (save) {
+            history.add(Pair(me, payload))
+            while (history.size > 60) history.removeAt(0)
+            ChatStorage.save(this, history)
+            sound.send()
+        } else sound.recv()
         msgScroll?.post { msgScroll?.fullScroll(View.FOCUS_DOWN) }
     }
 
