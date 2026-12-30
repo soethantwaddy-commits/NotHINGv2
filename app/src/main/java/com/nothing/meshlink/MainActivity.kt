@@ -135,15 +135,15 @@ class MainActivity : AppCompatActivity() {
         val missing = required.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isEmpty()) { action(); return }
         val purpose = when (feature) {
-            "bluetooth" -> "Bluetooth permission is used to connect to a nearby paired device."
-            "radar" -> "NEARBY-DEVICE AND LOCATION PERMISSION (WHERE REQUIRED BY ANDROID) IS USED ONLY WHILE SCANNING FOR NEARBY BLUETOOTH DEVICES."
-            "camera" -> "CAMERA PERMISSION IS USED ONLY TO SCAN A BUDDY QR CODE."
-            else -> "NEARBY WI-FI PERMISSION IS USED TO DISCOVER AND CONNECT TO NEARBY WI-FI DIRECT DEVICES."
+            "bluetooth" -> getString(R.string.permission_bluetooth)
+            "radar" -> getString(R.string.permission_radar)
+            "camera" -> getString(R.string.permission_camera)
+            else -> getString(R.string.permission_wifi)
         }
-        AlertDialog.Builder(this).setTitle("PERMISSION NEEDED")
-            .setMessage("$purpose You can deny it; the related feature will remain unavailable.")
-            .setNegativeButton("NOT NOW", null)
-            .setPositiveButton("CONTINUE") { _, _ ->
+        AlertDialog.Builder(this).setTitle(getString(R.string.permission_title))
+            .setMessage("$purpose ${getString(R.string.permission_denial_note)}")
+            .setNegativeButton(getString(R.string.permission_not_now), null)
+            .setPositiveButton(getString(R.string.permission_continue)) { _, _ ->
                 pendingPermissionAction = action
                 requestPermissions(missing.toTypedArray(), 100)
             }.show()
@@ -156,7 +156,7 @@ class MainActivity : AppCompatActivity() {
         val action = pendingPermissionAction
         pendingPermissionAction = null
         if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) action?.invoke()
-        else Toast.makeText(this, "PERMISSION DENIED — FEATURE NOT STARTED", Toast.LENGTH_SHORT).show()
+        else Toast.makeText(this, getString(R.string.permission_denied), Toast.LENGTH_SHORT).show()
     }
     fun exitDialog() {
         AlertDialog.Builder(this).setTitle("Exit").setMessage("Exit app?").setPositiveButton("Yes") { _, _ -> finish() }.setNegativeButton("No", null).show()
@@ -692,9 +692,9 @@ This policy describes the current implementation and is not a legal guarantee. R
     private fun showProfile() {
         currentScreen = "profile"
         val r = root(this)
-        val name = prefs.getString("profile_name", "NotHING User") ?: "NotHING User"
+        val name = prefs.getString("profile_name", getString(R.string.profile_default_name)) ?: getString(R.string.profile_default_name)
         val id = localUserId()
-        r.addView(text(this, "MY PROFILE", 24f, ThemeHelper.mint))
+        r.addView(text(this, getString(R.string.profile_title), 24f, ThemeHelper.mint))
         r.addView(text(this, name, 20f, Color.WHITE))
         r.addView(text(this, id, 15f, ThemeHelper.gray))
         val qr = try {
@@ -705,29 +705,29 @@ This policy describes the current implementation and is not a legal guarantee. R
         } catch (_: Exception) { null }
         if (qr != null) r.addView(ImageView(this).apply { setImageBitmap(qr) },
             LinearLayout.LayoutParams(dp(this, 220), dp(this, 220)))
-        r.addView(text(this, "YOUR ID IDENTIFIES THIS OFFLINE PROFILE. BLUETOOTH OR WI-FI DIRECT PROXIMITY IS STILL REQUIRED TO COMMUNICATE.", 12f, ThemeHelper.gray))
-        r.addView(btn(this, "EDIT PROFILE NAME") {
-            val edit = EditText(this).apply { setTextColor(Color.WHITE); setText(name); hint = "Display name" }
+        r.addView(text(this, getString(R.string.profile_description), 12f, ThemeHelper.gray))
+        r.addView(btn(this, getString(R.string.profile_edit_name)) {
+            val edit = EditText(this).apply { setTextColor(Color.WHITE); setText(name); hint = getString(R.string.profile_name_hint) }
             AlertDialog.Builder(this).setTitle("EDIT PROFILE").setView(edit)
                 .setPositiveButton("SAVE") { _, _ ->
                     val updated = edit.text.toString().trim().take(40)
                     if (updated.isNotEmpty()) { prefs.edit().putString("profile_name", updated).apply(); showProfile() }
                 }.setNegativeButton("CANCEL", null).show()
         }, params(this, 44))
-        r.addView(btn(this, "COPY USER ID") {
+        r.addView(btn(this, getString(R.string.profile_copy_id)) {
             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("NotHING User ID", id))
             Toast.makeText(this, "USER ID COPIED", Toast.LENGTH_SHORT).show()
         }, params(this, 44))
-        r.addView(btn(this, "SHARE USER ID") {
+        r.addView(btn(this, getString(R.string.profile_share_id)) {
             val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(android.content.Intent.EXTRA_TEXT, "NotHING MeshLink USER ID: $id")
             }
-            startActivity(android.content.Intent.createChooser(share, "SHARE USER ID"))
+            startActivity(android.content.Intent.createChooser(share, getString(R.string.profile_share_id)))
         }, params(this, 44))
-        r.addView(btn(this, "ADD BUDDY BY ID") { showAddBuddyByIdDialog() }, params(this, 44))
-        r.addView(btn(this, "SCAN BUDDY QR") { launchBuddyScanner() }, params(this, 44))
+        r.addView(btn(this, getString(R.string.profile_add_buddy)) { showAddBuddyByIdDialog() }, params(this, 44))
+        r.addView(btn(this, getString(R.string.profile_scan_qr)) { launchBuddyScanner() }, params(this, 44))
         r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44))
         setScreen(r)
     }
@@ -735,12 +735,12 @@ This policy describes the current implementation and is not a legal guarantee. R
     private fun launchBuddyScanner() {
         withFeaturePermission("camera") {
             qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                .setPrompt("SCAN A NotHING USER QR CODE").setBeepEnabled(false).setOrientationLocked(false))
+                .setPrompt(getString(R.string.profile_qr_prompt)).setBeepEnabled(false).setOrientationLocked(false))
         }
     }
 
     private fun showAddBuddyByIdDialog() {
-        val edit = EditText(this).apply { setTextColor(Color.WHITE); hint = "ot-XXXXXXXXXXXX" }
+        val edit = EditText(this).apply { setTextColor(Color.WHITE); hint = getString(R.string.profile_id_hint) }
         AlertDialog.Builder(this).setTitle("ADD BUDDY BY ID").setView(edit)
             .setPositiveButton("ADD") { _, _ -> addBuddyById(edit.text.toString().trim()) }
             .setNegativeButton("CANCEL", null).show()
@@ -749,19 +749,19 @@ This policy describes the current implementation and is not a legal guarantee. R
     private fun addBuddyById(rawId: String) {
         val id = rawId.trim().uppercase().replaceFirst("OT-", "ot-")
         if (!Regex("^ot-[A-F0-9]{12}$").matches(id) || id == localUserId()) {
-            Toast.makeText(this, "INVALID OR OWN USER ID", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.profile_invalid_id), Toast.LENGTH_SHORT).show()
             return
         }
         val ids = prefs.getStringSet("buddy_ids", emptySet())?.toMutableSet() ?: mutableSetOf()
         if (!ids.add(id)) {
-            Toast.makeText(this, "BUDDY ID ALREADY ADDED", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.profile_duplicate_id), Toast.LENGTH_SHORT).show()
             return
         }
         prefs.edit().putStringSet("buddy_ids", ids).apply()
         val names = prefs.getStringSet("contacts", emptySet())?.toMutableSet() ?: mutableSetOf()
         names.add("Buddy ${id.takeLast(4)}")
         prefs.edit().putStringSet("contacts", names).apply()
-        Toast.makeText(this, "BUDDY ID SAVED — CONNECT NEARBY TO CHAT", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, getString(R.string.profile_saved_id), Toast.LENGTH_LONG).show()
         if (currentScreen == "contacts") showContacts() else showProfile()
     }
 
