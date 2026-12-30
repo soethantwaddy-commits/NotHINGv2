@@ -453,6 +453,7 @@ class FileTransferManager(
         val size: Long,
         val chunks: Int,
         val chunkSize: Int,
+        val name: String,
         val received: java.util.BitSet = java.util.BitSet()
     )
 
@@ -499,7 +500,7 @@ class FileTransferManager(
     }
 
     fun receive(payload: String) {
-        val parts = payload.split("|", limit = 5)
+        val parts = payload.split("|", limit = 6)
         when (parts.firstOrNull()) {
             "FILE_BEGIN" -> {
                 if (parts.size < 6) return
@@ -517,7 +518,7 @@ class FileTransferManager(
                     val folder = File(ctx.cacheDir, "mesh_incoming").apply { mkdirs() }
                     val file = File(folder, "${id}.part")
                     RandomAccessFile(file, "rw").use { it.setLength(size) }
-                    incoming[id] = Incoming(file, size, chunks, chunkSize)
+                    incoming[id] = Incoming(file, size, chunks, chunkSize, File(name).name.ifBlank { "shared_file" })
                     onStatus("Receiving $name • 0/$chunks")
                 } catch (_: Exception) {
                     onStatus("Invalid file transfer header")
@@ -558,7 +559,7 @@ class FileTransferManager(
                 ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: ctx.filesDir,
                 "NotHING_Received"
             ).apply { mkdirs() }
-            val output = File(outputDir, "NotHING_${System.currentTimeMillis()}_$id")
+            val output = File(outputDir, "${System.currentTimeMillis()}_${transfer.name}")
             if (!transfer.file.renameTo(output)) {
                 transfer.file.copyTo(output, overwrite = true)
                 transfer.file.delete()
