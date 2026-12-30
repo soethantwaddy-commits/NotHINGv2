@@ -47,13 +47,13 @@
     <string name="about_app_title">ABOUT NotHING MESHLINK</string>
     <string name="about_app_body">NotHING MESHLINK IS AN OFFLINE COMMUNICATION APP DESIGNED TO HELP NEARBY DEVICES STAY CONNECTED WITHOUT RELYING ON THE INTERNET. IT BRINGS TOGETHER BLUETOotH AND WI-FI DIRECT COMMUNICATION, WITH MESH RELAY DEVELOPMENT AIMED AT EXTENDING MESSAGES BETWEEN CONNECTED DEVICES.\n\nOUR GOAL IS SIMPLE: DISTANCE SHOULD NEVER MEAN DISCONNECTION.</string>
     <string name="about_developer_title">DEVELOPER</string>
-    <string name="about_developer">SOE THANT WADDY</string>
+    <string name="about_developer">SoE tHANt WADDY</string>
     <string name="about_copyright_title">COPYRIGHT</string>
     <string name="about_copyright">© NotHING</string>
 
     <string name="profile_title">MY PROFILE</string>
     <string name="profile_default_name">NotHING USER</string>
-    <string name="profile_description">YOUR ID IDENTIFIES THIS OFFLINE PROFILE. BLUETOOTH OR WI-FI DIRECT PROXIMITY IS STILL REQUIRED TO COMMUNICATE.</string>
+    <string name="profile_description">YOUR ID IDENTIFIES THIS OFFLINE PROFILE. BLUETOotH OR WI-FI DIRECT PROXIMITY IS STILL REQUIRED TO COMMUNICATE.</string>
     <string name="profile_edit_name">EDIT PROFILE NAME</string>
     <string name="profile_name_hint">DISPLAY NAME</string>
     <string name="profile_copy_id">COPY USER ID</string>
@@ -69,7 +69,7 @@
     <string name="permission_not_now">NOT NOW</string>
     <string name="permission_continue">CONTINUE</string>
     <string name="permission_denied">PERMISSION DENIED — FEATURE NOT STARTED</string>
-    <string name="permission_bluetooth">BLUETOOTH PERMISSION IS USED TO CONNECT TO A NEARBY PAIRED DEVICE.</string>
+    <string name="permission_bluetooth">BLUETOotH PERMISSION IS USED TO CONNECT TO A NEARBY PAIRED DEVICE.</string>
     <string name="permission_radar">NEARBY-DEVICE AND LOCATION PERMISSION (WHERE REQUIRED BY ANDROID) IS USED ONLY WHILE SCANNING FOR NEARBY BLUETOOTH DEVICES.</string>
     <string name="permission_camera">CAMERA PERMISSION IS USED ONLY TO SCAN A BUDDY QR CODE.</string>
     <string name="permission_wifi">NEARBY WI-FI PERMISSION IS USED TO DISCOVER AND CONNECT TO NEARBY WI-FI DIRECT DEVICES.</string>
