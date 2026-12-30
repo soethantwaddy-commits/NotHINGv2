@@ -9,7 +9,7 @@
 
     <string name="app_brand">NotHING</string>
     <string name="app_subtitle">MeshLink</string>
-    <string name="tagline">Stay Connected. Anywhere.</string>
+    <string name="tagline">STAY CONNECTED. ANYWHERE.</string>
 
     <string name="menu_chat">Chat • Bluetooth</string>
     <string name="menu_wifi">Wi-Fi Direct</string>
@@ -43,9 +43,9 @@
     <string name="about_desc">NotHING MeshLink\n\nStay Connected. Anywhere.\n\nDeveloper: JUST NotHING</string>
     <string name="settings_info">NotHING MeshLink\n\nVersion 1.0.0\n\nDeveloper: JUST NotHING\n\nOffline communication project.</string>
     <string name="about_purpose_title">PURPOSE</string>
-    <string name="about_purpose">To keep people connected even when the internet is unavailable.</string>
+    <string name="about_purpose">TO KEEP PEOPLE CONNECTED EVEN WHEN THE INTERNET IS UNAVAILABLE.</string>
     <string name="about_app_title">ABOUT NotHING MESHLINK</string>
-    <string name="about_app_body">NotHING MeshLink is an offline communication app designed to help nearby devices stay connected without relying on the internet. It brings together Bluetooth and Wi-Fi Direct communication, with mesh relay development aimed at extending messages between connected devices.\n\nOur goal is simple: distance should never mean disconnection.</string>
+    <string name="about_app_body">NotHING MESHLINK IS AN OFFLINE COMMUNICATION APP DESIGNED TO HELP NEARBY DEVICES STAY CONNECTED WITHOUT RELYING ON THE INTERNET. IT BRINGS TOGETHER BLUETOotH AND WI-FI DIRECT COMMUNICATION, WITH MESH RELAY DEVELOPMENT AIMED AT EXTENDING MESSAGES BETWEEN CONNECTED DEVICES.\N\NOUR GOAL IS SIMPLE: DISTANCE SHOULD NEVER MEAN DISCONNECTION.</string>
     <string name="about_developer_title">DEVELOPER</string>
     <string name="about_developer">SoE tHANt WADDY</string>
     <string name="about_copyright_title">COPYRIGHT</string>
