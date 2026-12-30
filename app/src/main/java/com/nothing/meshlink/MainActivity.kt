@@ -470,7 +470,7 @@ class MainActivity : AppCompatActivity() {
         val parsed = MeshHelper.parse(packet)
         if (parsed != null) {
             MeshHelper.fresh(parsed[1])
-            if (payload.startsWith("MSG|") || payload.startsWith("IMG|")) {
+            if (payload.startsWith("MSG|") || payload.startsWith("MSG64|") || payload.startsWith("IMG|")) {
                 MeshOutbox.enqueue(this, packet)
             }
         }
