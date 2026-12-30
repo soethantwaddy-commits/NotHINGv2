@@ -1,7 +1,6 @@
 package com.nothing.meshlink
 
 import android.Manifest
-import android.app.Activity
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
@@ -20,25 +19,23 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.widget.*
+import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import java.io.IOException
 import java.util.UUID
 import kotlin.concurrent.thread
 
-class MainActivity : Activity() {
+class MainActivity : AppCompatActivity() {
 
     private val adapter: BluetoothAdapter? by lazy {
-        val manager =
-            getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+        val manager = getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
         manager.adapter
     }
 
     private val appName = "NotHING MeshLink"
 
-    private val uuid = UUID.fromString(
-        "fa87c0d0-afac-11de-8a39-0800200c9a66"
-    )
+    private val uuid = UUID.fromString("fa87c0d0-afac-11de-8a39-0800200c9a66")
 
     private val mint = Color.rgb(0, 230, 190)
     private val dark = Color.rgb(10, 15, 19)
@@ -83,7 +80,7 @@ class MainActivity : Activity() {
                         or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
             }
         } catch (e: Exception) {
-            // Full screen မရလည်း app crash မဖြစ်စေရ
+            // ignore
         }
     }
 
@@ -106,11 +103,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun makeText(
-        value: String,
-        size: Float,
-        color: Int = Color.WHITE
-    ): TextView {
+    private fun makeText(value: String, size: Float, color: Int = Color.WHITE): TextView {
         return TextView(this).apply {
             text = value
             textSize = size
@@ -119,10 +112,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun makeButton(
-        textValue: String,
-        action: () -> Unit
-    ): Button {
+    private fun makeButton(textValue: String, action: () -> Unit): Button {
         return Button(this).apply {
             text = textValue
             textSize = 16f
@@ -662,11 +652,12 @@ class MainActivity : Activity() {
 
                 runOnUiThread { status.text = "Connected!" }
 
-                            receiveMessages(accepted)
-        } catch (e: Exception) {
-            runOnUiThread {
-                status.text = "Listen failed: ${e.message}"
+                receiveMessages(accepted)
+            } catch (e: IOException) {
+                runOnUiThread {
+                    status.text = "Connection closed"
+                }
             }
         }
     }
-    }
+}
