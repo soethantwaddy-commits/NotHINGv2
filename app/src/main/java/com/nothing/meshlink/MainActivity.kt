@@ -391,20 +391,24 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    fun sendPacket(packet: String) = thread(name = "mesh-packet-send") {
-        val bytes = (packet + "\n").toByteArray(Charsets.UTF_8)
-        btPeers.toList().forEach { socket ->
-            try {
-                synchronized(socket) {
-                    socket.outputStream.write(bytes)
-                    socket.outputStream.flush()
+    fun sendPacket(packet: String) {
+        try {
+            packetExecutor.execute {
+                val bytes = (packet + "\\n").toByteArray(Charsets.UTF_8)
+                btPeers.toList().forEach { socket ->
+                    try {
+                        synchronized(socket) {
+                            socket.outputStream.write(bytes)
+                            socket.outputStream.flush()
+                        }
+                    } catch (_: Exception) {
+                        btPeers.remove(socket)
+                        try { socket.close() } catch (_: Exception) {}
+                    }
                 }
-            } catch (_: Exception) {
-                btPeers.remove(socket)
-                try { socket.close() } catch (_: Exception) {}
+                wifiSocket?.send(packet)
             }
-        }
-        wifiSocket?.send(packet)
+        } catch (_: Exception) {}
     }
 
     fun sendText(t: String) {
