@@ -20,6 +20,8 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.widget.*
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
@@ -28,8 +30,6 @@ import java.util.UUID
 import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
-
-    // ================= CORE FIELDS =================
 
     private val adapter: BluetoothAdapter? by lazy {
         val manager = getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
@@ -55,15 +55,24 @@ class MainActivity : AppCompatActivity() {
 
     private val permissionRequest = 100
     private val enableRequest = 101
+    private var currentScreen = "welcome"
 
     private val prefs by lazy {
         getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
     }
 
-    // ================= LIFECYCLE =================
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when (currentScreen) {
+                    "home", "welcome" -> showExitDialog()
+                    else -> showMainMenu()
+                }
+            }
+        })
+
         hideSystemUI()
         showWelcome()
     }
@@ -95,28 +104,23 @@ class MainActivity : AppCompatActivity() {
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
-    // ================= DESIGN HELPERS =================
-
-    private fun makeRoot(): LinearLayout {
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(22), dp(20), dp(22), dp(20))
-            setBackgroundColor(dark)
-        }
+    private fun makeRoot(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(dp(22), dp(20), dp(22), dp(20))
+        setBackgroundColor(dark)
     }
 
-    private fun makeText(value: String, size: Float, color: Int = Color.WHITE): TextView {
-        return TextView(this).apply {
+    private fun makeText(value: String, size: Float, color: Int = Color.WHITE): TextView =
+        TextView(this).apply {
             text = value
             textSize = size
             setTextColor(color)
             gravity = Gravity.CENTER
         }
-    }
 
-    private fun makeButton(textValue: String, action: () -> Unit): Button {
-        return Button(this).apply {
+    private fun makeButton(textValue: String, action: () -> Unit): Button =
+        Button(this).apply {
             text = textValue
             textSize = 16f
             isAllCaps = false
@@ -129,55 +133,48 @@ class MainActivity : AppCompatActivity() {
             }
             setOnClickListener { action() }
         }
-    }
 
-    private fun buttonParams(): LinearLayout.LayoutParams {
-        return LinearLayout.LayoutParams(
+    private fun buttonParams(): LinearLayout.LayoutParams =
+        LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             dp(58)
         ).apply { bottomMargin = dp(12) }
-    }
 
     private fun setScreen(view: View) {
         setContentView(view)
         hideSystemUI()
     }
 
-    // ================= LANGUAGE =================
-
     private fun setLanguage(langTag: String) {
         prefs.edit().putString("app_lang", langTag).apply()
-        AppCompatDelegate.setApplicationLocales(
-            LocaleListCompat.forLanguageTags(langTag)
-        )
+        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(langTag))
         recreate()
     }
 
-    // ================= 1. WELCOME SCREEN =================
-
     private fun showWelcome() {
+        currentScreen = "welcome"
         val root = FrameLayout(this)
         root.setBackgroundColor(dark)
 
-        // Mint glow top-right
-val glow1 = View(this).apply {
-    background = GradientDrawable(
-        GradientDrawable.Orientation.TL_BR,
-        intArrayOf(Color.argb(70, 0, 230, 190), Color.TRANSPARENT)
-    ).apply {
-        shape = GradientDrawable.OVAL
-    }
-}
+        val glow1 = View(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.argb(70, 0, 230, 190), Color.TRANSPARENT)
+            ).apply { shape = GradientDrawable.OVAL }
+        }
+        root.addView(glow1, FrameLayout.LayoutParams(dp(320), dp(320)).apply {
+            gravity = Gravity.TOP or Gravity.END; topMargin = dp(-100); rightMargin = dp(-100)
+        })
 
-// Mint glow bottom-left
-val glow2 = View(this).apply {
-    background = GradientDrawable(
-        GradientDrawable.Orientation.BR_TL,
-        intArrayOf(Color.argb(45, 0, 230, 190), Color.TRANSPARENT)
-    ).apply {
-        shape = GradientDrawable.OVAL
-    }
-}
+        val glow2 = View(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.BR_TL,
+                intArrayOf(Color.argb(45, 0, 230, 190), Color.TRANSPARENT)
+            ).apply { shape = GradientDrawable.OVAL }
+        }
+        root.addView(glow2, FrameLayout.LayoutParams(dp(280), dp(280)).apply {
+            gravity = Gravity.BOTTOM or Gravity.START; bottomMargin = dp(-100); leftMargin = dp(-100)
+        })
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -235,102 +232,96 @@ val glow2 = View(this).apply {
         setScreen(root)
     }
 
-    // ================= 2. MAIN MENU =================
-
     private fun showMainMenu() {
-    val root = makeRoot()
-    val scroll = ScrollView(this).apply {
-        isFillViewport = true
-        isVerticalScrollBarEnabled = false
-    }
-    val content = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
-        setPadding(dp(16), dp(16), dp(16), dp(16))
-    }
-
-    val logo = ImageView(this).apply {
-        setImageResource(R.drawable.meshlink_logo)
-        scaleType = ImageView.ScaleType.FIT_CENTER
-    }
-    content.addView(logo, LinearLayout.LayoutParams(dp(80), dp(80)))
-
-    val brand = makeText(getString(R.string.app_brand), 26f, mint)
-    brand.setTypeface(null, Typeface.BOLD)
-    content.addView(brand)
-
-    val tagline = makeText(getString(R.string.tagline), 13f, gray)
-    tagline.setPadding(0, dp(6), 0, dp(16))
-    content.addView(tagline)
-
-    val items = listOf(
-        Triple("Home", R.drawable.ic_nav_home) { showMainMenu() },
-        Triple(getString(R.string.menu_chat), R.drawable.ic_nav_chat) { showBluetoothUI(); checkPermissions() },
-        Triple("Bluetooth", R.drawable.ic_nav_bluetooth) { showBluetoothUI(); checkPermissions() },
-        Triple(getString(R.string.menu_settings), R.drawable.ic_nav_settings) { showSettings() },
-        Triple(getString(R.string.menu_contacts), R.drawable.ic_nav_contacts) { showContactsScreen() },
-        Triple("Radar", R.drawable.ic_nav_radar) { showWifiScreen() },
-        Triple(getString(R.string.menu_wifi), R.drawable.ic_nav_wifi) { showWifiScreen() },
-        Triple(getString(R.string.menu_mesh), R.drawable.ic_nav_mesh) { showMeshScreen() }
-    )
-
-    var row: LinearLayout? = null
-    items.forEachIndexed { index, item ->
-        if (index % 4 == 0) {
-            row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                weightSum = 4f
-            }
-            content.addView(row, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(8) })
+        currentScreen = "home"
+        val root = makeRoot()
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
         }
-        val card = LinearLayout(this).apply {
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(6), dp(12), dp(6), dp(12))
-            background = GradientDrawable().apply {
-                setColor(panel)
-                cornerRadius = dp(16).toFloat()
-                setStroke(dp(1), Color.argb(80, 0, 230, 190))
-            }
-            setOnClickListener { item.third.invoke() }
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
         }
-        card.addView(ImageView(this).apply {
-            setImageResource(item.second)
-            setColorFilter(mint)
-        }, LinearLayout.LayoutParams(dp(28), dp(28)))
 
-        card.addView(makeText(item.first, 11f, Color.WHITE).apply {
-            setPadding(0, dp(6), 0, 0)
-        })
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.meshlink_logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        content.addView(logo, LinearLayout.LayoutParams(dp(80), dp(80)))
 
-        row?.addView(card, LinearLayout.LayoutParams(0, dp(95), 1f).apply {
-            marginEnd = if (index % 4 == 3) 0 else dp(8)
-        })
+        val brand = makeText(getString(R.string.app_brand), 26f, mint)
+        brand.setTypeface(null, Typeface.BOLD)
+        content.addView(brand)
+
+        val tagline = makeText(getString(R.string.tagline), 13f, gray)
+        tagline.setPadding(0, dp(6), 0, dp(16))
+        content.addView(tagline)
+
+        val items = listOf(
+            Triple("Home", R.drawable.ic_nav_home) { showMainMenu() },
+            Triple(getString(R.string.menu_chat), R.drawable.ic_nav_chat) { showBluetoothUI(); checkPermissions() },
+            Triple("Radar", R.drawable.ic_nav_radar) { showWifiScreen() },
+            Triple(getString(R.string.menu_settings), R.drawable.ic_nav_settings) { showSettings() },
+            Triple(getString(R.string.menu_contacts), R.drawable.ic_nav_contacts) { showContactsScreen() },
+            Triple(getString(R.string.menu_wifi), R.drawable.ic_nav_wifi) { showWifiScreen() },
+            Triple(getString(R.string.menu_mesh), R.drawable.ic_nav_mesh) { showMeshScreen() },
+            Triple(getString(R.string.menu_about), R.drawable.ic_nav_about) { showAbout() }
+        )
+
+        var row: LinearLayout? = null
+        items.forEachIndexed { index, item ->
+            if (index % 4 == 0) {
+                row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    weightSum = 4f
+                }
+                content.addView(row, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) })
+            }
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(6), dp(12), dp(6), dp(12))
+                background = GradientDrawable().apply {
+                    setColor(panel)
+                    cornerRadius = dp(16).toFloat()
+                    setStroke(dp(1), Color.argb(80, 0, 230, 190))
+                }
+                setOnClickListener { item.third.invoke() }
+            }
+            card.addView(ImageView(this).apply {
+                setImageResource(item.second)
+                setColorFilter(mint)
+            }, LinearLayout.LayoutParams(dp(28), dp(28)))
+
+            card.addView(makeText(item.first, 11f, Color.WHITE).apply {
+                setPadding(0, dp(6), 0, 0)
+            })
+
+            row?.addView(card, LinearLayout.LayoutParams(0, dp(95), 1f).apply {
+                marginEnd = if (index % 4 == 3) 0 else dp(8)
+            })
+        }
+
+        val footer = makeText(getString(R.string.just_nothing), 13f, mint)
+        footer.setPadding(0, dp(24), 0, dp(10))
+        content.addView(footer)
+
+        scroll.addView(content)
+        root.addView(scroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        setScreen(root)
     }
-
-    content.addView(makeButton(getString(R.string.menu_about)) { showAbout() }, buttonParams())
-    content.addView(makeButton(getString(R.string.settings_language)) { showSettings() }, buttonParams())
-
-    val footer = makeText(getString(R.string.just_nothing), 13f, mint)
-    footer.setPadding(0, dp(24), 0, dp(10))
-    content.addView(footer)
-
-    scroll.addView(content)
-    root.addView(scroll, LinearLayout.LayoutParams(
-        LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
-    ))
-    setScreen(root)
-    }
-
-    // ================= 3. BLUETOOTH CHAT =================
 
     private fun showBluetoothUI() {
+        currentScreen = "chat"
         val root = makeRoot()
-        val title = makeText(getString(R.string.bt_title), 24f, mint)
-        root.addView(title)
+        root.addView(makeText(getString(R.string.bt_title), 24f, mint))
 
         status = makeText(getString(R.string.bt_status_default), 15f, gray)
         status.setPadding(0, dp(12), 0, dp(12))
@@ -404,9 +395,8 @@ val glow2 = View(this).apply {
         messages.addView(row)
     }
 
-    // ================= 4. WI-FI DIRECT (SKELETON) =================
-
     private fun showWifiScreen() {
+        currentScreen = "wifi"
         val root = makeRoot()
         root.addView(makeText(getString(R.string.wifi_title), 26f, mint))
         val desc = makeText(getString(R.string.wifi_desc), 16f, gray)
@@ -425,9 +415,8 @@ val glow2 = View(this).apply {
         setScreen(root)
     }
 
-    // ================= 5. MESH NETWORK (SKELETON) =================
-
     private fun showMeshScreen() {
+        currentScreen = "mesh"
         val root = makeRoot()
         root.addView(makeText(getString(R.string.mesh_title), 26f, mint))
         val desc = makeText(getString(R.string.mesh_desc), 16f, gray)
@@ -445,9 +434,8 @@ val glow2 = View(this).apply {
         setScreen(root)
     }
 
-    // ================= 6. CONTACTS =================
-
     private fun showContactsScreen() {
+        currentScreen = "contacts"
         val root = makeRoot()
         root.addView(makeText(getString(R.string.contacts_title), 26f, mint))
 
@@ -477,7 +465,7 @@ val glow2 = View(this).apply {
                 setHintTextColor(gray)
                 inputType = InputType.TYPE_CLASS_TEXT
             }
-            val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            AlertDialog.Builder(this)
                 .setTitle(getString(R.string.contacts_add))
                 .setView(edit)
                 .setPositiveButton("OK") { _, _ ->
@@ -490,17 +478,15 @@ val glow2 = View(this).apply {
                     }
                 }
                 .setNegativeButton("Cancel", null)
-                .create()
-            dialog.show()
+                .show()
         }, buttonParams())
 
         root.addView(makeButton(getString(R.string.back_menu)) { showMainMenu() }, buttonParams())
         setScreen(root)
     }
 
-    // ================= 7. SETTINGS =================
-
     private fun showSettings() {
+        currentScreen = "settings"
         val root = makeRoot()
         val title = makeText(getString(R.string.menu_settings), 27f, mint)
         title.setPadding(0, dp(20), 0, dp(25))
@@ -542,15 +528,14 @@ val glow2 = View(this).apply {
 
         val info = makeText(getString(R.string.settings_info), 16f, gray)
         info.setPadding(0, dp(20), 0, dp(30))
-        root.addView(info)
+                root.addView(info)
 
         root.addView(makeButton(getString(R.string.back_menu)) { showMainMenu() }, buttonParams())
         setScreen(root)
     }
 
-    // ================= 8. ABOUT =================
-
     private fun showAbout() {
+        currentScreen = "about"
         val root = makeRoot()
         root.addView(makeText(getString(R.string.about_title), 26f, mint))
         val info = makeText(getString(R.string.about_desc), 17f, gray)
@@ -559,8 +544,6 @@ val glow2 = View(this).apply {
         root.addView(makeButton(getString(R.string.back_menu)) { showMainMenu() }, buttonParams())
         setScreen(root)
     }
-
-    // ================= BLUETOOTH LOGIC =================
 
     private fun checkPermissions() {
         if (Build.VERSION.SDK_INT >= 31) {
@@ -705,5 +688,13 @@ val glow2 = View(this).apply {
             }
         }
     }
+
+    private fun showExitDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("Exit App")
+            .setMessage("Are you sure you want to exit?")
+            .setPositiveButton("Yes, Exit") { _, _ -> finish() }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
 }
-             
