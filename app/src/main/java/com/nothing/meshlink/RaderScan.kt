@@ -64,10 +64,11 @@ class RadarScan(
     }
 
     fun stop(bt: BluetoothAdapter?) {
-        scanning = false
-        try { bt?.bluetoothLeScanner?.stopScan(null) } catch (_: Exception) {}
-        onStatus("Scan stopped")
+    scanning = false
+    try {
+        bt?.bluetoothLeScanner?.stopScan(object : ScanCallback() {})
+    } catch (_: Exception) {}
+    onStatus("Scan stopped")
     }
-
     fun isScanning() = scanning
 }
