@@ -50,4 +50,28 @@
     <string name="about_developer">SoE tHANt WADDY</string>
     <string name="about_copyright_title">မူပိုင်ခွင့်</string>
     <string name="about_copyright">© NotHING</string>
+
+    <string name="profile_title">ကျွန်ုပ်၏ ကိုယ်ရေးအချက်အလက်</string>
+    <string name="profile_default_name">NotHING အသုံးပြုသူ</string>
+    <string name="profile_description">သင်၏ ID သည် အော့ဖ်လိုင်း ကိုယ်ရေးအချက်အလက်ကို သတ်မှတ်ပေးသည်။ ဆက်သွယ်ရန် Bluetooth သို့မဟုတ် Wi-Fi Direct အနီးအနားချိတ်ဆက်မှု လိုအပ်သည်။</string>
+    <string name="profile_edit_name">အမည် ပြင်ဆင်ရန်</string>
+    <string name="profile_name_hint">ပြသမည့်အမည်</string>
+    <string name="profile_copy_id">USER ID ကူးယူရန်</string>
+    <string name="profile_share_id">USER ID မျှဝေရန်</string>
+    <string name="profile_add_buddy">ID ဖြင့် ဘော်ဒါထည့်ရန်</string>
+    <string name="profile_scan_qr">ဘော်ဒါ QR ဖတ်ရန်</string>
+    <string name="profile_id_hint">ot-XXXXXXXXXXXX</string>
+    <string name="profile_invalid_id">ID မှားယွင်းနေသည် သို့မဟုတ် ကိုယ့် ID ဖြစ်နေသည်။</string>
+    <string name="profile_duplicate_id">ဤဘော်ဒါ ID ကို ထည့်ပြီးဖြစ်သည်။</string>
+    <string name="profile_saved_id">ဘော်ဒါ ID သိမ်းပြီးပါပြီ။ ချတ်ရန် အနီးအနားစက်နှင့် ချိတ်ဆက်ပါ။</string>
+    <string name="profile_qr_prompt">NotHING USER QR CODE ကို ဖတ်ပါ</string>
+    <string name="permission_title">ခွင့်ပြုချက် လိုအပ်သည်</string>
+    <string name="permission_not_now">ယခု မလုပ်သေးပါ</string>
+    <string name="permission_continue">ဆက်လုပ်မည်</string>
+    <string name="permission_denied">ခွင့်ပြုချက် မပေးထားပါ။ ဤလုပ်ဆောင်ချက်ကို မစတင်နိုင်ပါ။</string>
+    <string name="permission_bluetooth">အနီးအနားရှိ Pair လုပ်ထားသော စက်နှင့် ချိတ်ဆက်ရန် Bluetooth ခွင့်ပြုချက်ကို အသုံးပြုသည်။</string>
+    <string name="permission_radar">အနီးအနားရှိ Bluetooth စက်များကို ရှာဖွေစဉ်တွင်သာ Android လိုအပ်ချက်အရ Location ခွင့်ပြုချက်ကို အသုံးပြုသည်။</string>
+    <string name="permission_camera">ဘော်ဒါ၏ QR Code ကို ဖတ်ရန် Camera ခွင့်ပြုချက်ကိုသာ အသုံးပြုသည်။</string>
+    <string name="permission_wifi">အနီးအနားရှိ Wi-Fi Direct စက်များကို ရှာဖွေချိတ်ဆက်ရန် ခွင့်ပြုချက်ကို အသုံးပြုသည်။</string>
+    <string name="permission_denial_note">ခွင့်မပြုနိုင်ပါ။ သက်ဆိုင်ရာလုပ်ဆောင်ချက်ကို အသုံးပြု၍ မရနိုင်ပါ။</string>
 </resources>
