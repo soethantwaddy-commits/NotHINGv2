@@ -73,7 +73,14 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {}
     }
 
-    fun setScreen(v: View) { setContentView(v); hideSys() }
+    fun setScreen(v: View) {
+        v.alpha = 0f
+        v.translationY = dp(this, 10).toFloat()
+        setContentView(v)
+        hideSys()
+        v.animate().alpha(1f).translationY(0f).setDuration(280L)
+            .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+    }
     fun setLang(l: String) { prefs.edit().putString("app_lang", l).apply(); AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(l)); recreate() }
     fun checkPerms() {
         val ps = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION)
@@ -164,7 +171,14 @@ class MainActivity : AppCompatActivity() {
             sound.click()
             item.third.invoke()
         }
-        card.setOnClickListener(activate)
+        card.setOnClickListener { view ->
+            view.animate().scaleX(0.96f).scaleY(0.96f).setDuration(75L).withEndAction {
+                view.animate().scaleX(1f).scaleY(1f).setDuration(110L).start()
+                activate(view)
+            }.start()
+        }
+        card.alpha = 0f
+        card.translationY = dp(this, 12).toFloat()
         card.addView(ImageView(this).apply {
             setImageResource(item.second)
             setColorFilter(ThemeHelper.mint)
@@ -180,6 +194,10 @@ class MainActivity : AppCompatActivity() {
         row?.addView(card, LinearLayout.LayoutParams(0, cardH, 1f).apply {
             marginEnd = if (idx % 4 == 3) 0 else dp(this@MainActivity, 6)
         })
+        card.postDelayed({
+            card.animate().alpha(1f).translationY(0f).setDuration(260L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        }, idx * 45L)
     }
 
     // Spacer 2 — Footer ကို အောက်ဆုံးပို့ဖို့
