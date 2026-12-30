@@ -43,6 +43,7 @@ class MainActivity : AppCompatActivity() {
     var status: TextView? = null
     var messages: LinearLayout? = null
     var input: EditText? = null
+    var replyQuote: String? = null
     var deviceList: LinearLayout? = null
     var msgScroll: ScrollView? = null
     var radarStatus: TextView? = null
@@ -290,8 +291,20 @@ class MainActivity : AppCompatActivity() {
         }, LinearLayout.LayoutParams(dp(this, 48), dp(this, 44)))
         r.addView(inRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(this@MainActivity, 4) })
         val aRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        aRow.addView(btn(this, "📷 Image") { pickImg.launch("image/*") }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 42), 1f).apply { rightMargin = dp(this@MainActivity, 4) })
-        aRow.addView(btn(this, "Clear") { messages?.removeAllViews(); history.clear(); ChatStorage.clear(this) }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 42), 1f).apply { leftMargin = dp(this@MainActivity, 4) })
+        aRow.addView(btn(this, "📷 Image") { pickImg.launch("image/*") },
+            LinearLayout.LayoutParams(0, dp(this@MainActivity, 42), 1f).apply { rightMargin = dp(this@MainActivity, 3) })
+        aRow.addView(btn(this, "Search") { searchMessages() },
+            LinearLayout.LayoutParams(0, dp(this@MainActivity, 42), 1f).apply {
+                marginStart = dp(this@MainActivity, 3); marginEnd = dp(this@MainActivity, 3)
+            })
+        aRow.addView(btn(this, "Clear") {
+            AlertDialog.Builder(this).setTitle("Clear chat history")
+                .setMessage("Delete the saved messages on this device?")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Clear") { _, _ ->
+                    messages?.removeAllViews(); history.clear(); ChatStorage.clear(this)
+                }.show()
+        }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 42), 1f).apply { marginStart = dp(this@MainActivity, 3) })
         r.addView(aRow); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 42))
         setScreen(r); checkPerms(false)
     }
@@ -374,7 +387,16 @@ class MainActivity : AppCompatActivity() {
         wifiSocket?.send(packet)
     }
 
-    fun sendText(t: String) { if (t.isEmpty()) return; sendRaw("MSG|$t"); addBubble(t, true, true); input?.setText("") }
+    fun sendText(t: String) {
+        if (t.isEmpty()) return
+        val quote = replyQuote
+        val outgoing = if (quote.isNullOrBlank()) t else "↪ $quote\\n$t"
+        sendRaw("MSG|$outgoing")
+        addBubble(outgoing, true, true)
+        replyQuote = null
+        input?.hint = getString(R.string.bt_hint)
+        input?.setText("")
+    }
     fun sendImage(uri: Uri) { val b64 = ImageHelper.toBase64(this, uri) ?: return; val p = "IMG|$b64"; sendRaw(p); addImgBubble(ImageHelper.toBitmap(b64), true, true, p) }
     fun sendRaw(payload: String) {
         val packet = MeshHelper.wrap(payload, 4, localNodeId, "ALL")
@@ -454,9 +476,50 @@ class MainActivity : AppCompatActivity() {
             background = GradientDrawable().apply { setColor(if (me) ThemeHelper.mint else ThemeHelper.panel); cornerRadius = dp(this@MainActivity, 12).toFloat() }
             maxWidth = dp(this@MainActivity, 240)
         }
+        b.setOnLongClickListener {
+            val actions = arrayOf("Reply", "Forward", "Copy")
+            AlertDialog.Builder(this).setItems(actions) { _, which ->
+                when (which) {
+                    0 -> {
+                        replyQuote = t.take(120)
+                        input?.hint = "Replying to: ${replyQuote}"
+                        input?.requestFocus()
+                    }
+                    1 -> input?.setText(t)
+                    2 -> {
+                        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("NotHING message", t))
+                        Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }.show()
+            true
+        }
         messages?.addView(LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = if (me) Gravity.END else Gravity.START; addView(b) })
         if (save) { history.add(Pair(me, t)); ChatStorage.save(this, history); sound.send() } else sound.recv()
         msgScroll?.post { msgScroll?.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    fun searchMessages() {
+        val queryInput = EditText(this).apply {
+            hint = "Search chat history"
+            setTextColor(Color.WHITE)
+            setHintTextColor(ThemeHelper.gray)
+        }
+        AlertDialog.Builder(this).setTitle("Search messages").setView(queryInput)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Search") { _, _ ->
+                val query = queryInput.text.toString().trim()
+                if (query.isNotEmpty()) {
+                    val matches = history.filter { it.second.contains(query, ignoreCase = true) }
+                    val result = if (matches.isEmpty()) "No matching messages"
+                    else matches.takeLast(30).joinToString("\\n\\n") {
+                        (if (it.first) "You: " else "Peer: ") + it.second.take(220)
+                    }
+                    AlertDialog.Builder(this).setTitle("Search results")
+                        .setMessage(result).setPositiveButton("OK", null).show()
+                }
+            }.show()
     }
 
     fun addImgBubble(bmp: android.graphics.Bitmap?, me: Boolean, save: Boolean, payload: String) {
