@@ -325,5 +325,45 @@ class MainActivity : AppCompatActivity() {
     fun showMesh() { currentScreen = "mesh"; val r = root(this); r.addView(text(this, "Mesh", 24f, ThemeHelper.mint)); r.addView(text(this, "2-Hop Relay | TTL=2\nLoop Guard: ON", 15f, ThemeHelper.gray)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46)); setScreen(r) }
     fun showContacts() { currentScreen = "contacts"; val r = root(this); r.addView(text(this, "Contacts", 24f, ThemeHelper.mint)); val saved = prefs.getStringSet("contacts", emptySet())?.toList() ?: emptyList(); r.addView(text(this, if (saved.isEmpty()) "No contacts" else saved.joinToString("\n• ", prefix = "• "), 15f)); r.addView(btn(this, "Add") { val e = EditText(this); e.setTextColor(Color.WHITE); AlertDialog.Builder(this).setTitle("Add").setView(e).setPositiveButton("OK") { _, _ -> val s = prefs.getStringSet("contacts", emptySet())?.toMutableSet() ?: mutableSetOf(); s.add(e.text.toString()); prefs.edit().putStringSet("contacts", s).apply(); showContacts() }.show() }, params(this, 44)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44)); setScreen(r) }
     fun showSettings() { currentScreen = "settings"; val r = root(this); r.addView(text(this, "Settings", 24f, ThemeHelper.mint)); r.addView(btn(this, "English") { setLang("en-US") }, params(this, 46)); r.addView(btn(this, "မြန်မာ") { setLang("my") }, params(this, 46)); r.addView(btn(this, "Sound: ${if (sound.enabled) "ON" else "OFF"}") { sound.enabled = !sound.enabled; prefs.edit().putBoolean("sound_enabled", sound.enabled).apply(); showSettings() }, params(this, 46)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46)); setScreen(r) }
-    fun showAbout() { currentScreen = "about"; val r = root(this); r.addView(text(this, "About", 24f, ThemeHelper.mint)); r.addView(text(this, getString(R.string.about_desc) + "\n\n© 2026 JUST NotHING", 15f, ThemeHelper.gray)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46)); setScreen(r) }
+    fun showAbout() {
+        currentScreen = "about"
+        val r = root(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(this@MainActivity, 8), dp(this@MainActivity, 12), dp(this@MainActivity, 8), dp(this@MainActivity, 12))
+        }
+        content.addView(ImageView(this).apply {
+            setImageResource(R.drawable.meshlink_logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }, LinearLayout.LayoutParams(dp(this, 92), dp(this, 92)))
+        content.addView(text(this, "NotHING MeshLink", 23f, ThemeHelper.mint).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(this@MainActivity, 8), 0, dp(this@MainActivity, 2))
+        })
+        content.addView(text(this, getString(R.string.tagline), 13f, ThemeHelper.gray))
+        fun section(title: String, body: String) {
+            content.addView(text(this, title, 13f, ThemeHelper.mint).apply {
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.START
+                setPadding(0, dp(this@MainActivity, 18), 0, dp(this@MainActivity, 6))
+            }, LinearLayout.LayoutParams(-1, -2))
+            content.addView(text(this, body, 14f, ThemeHelper.gray).apply {
+                gravity = Gravity.START
+                setLineSpacing(dp(this@MainActivity, 3).toFloat(), 1f)
+            }, LinearLayout.LayoutParams(-1, -2))
+        }
+        section(getString(R.string.about_purpose_title), getString(R.string.about_purpose))
+        section(getString(R.string.about_app_title), getString(R.string.about_app_body))
+        section(getString(R.string.about_developer_title), getString(R.string.about_developer))
+        section(getString(R.string.about_copyright_title), getString(R.string.about_copyright))
+        content.addView(text(this, "JUST NotHING", 13f, ThemeHelper.mint).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(this@MainActivity, 22), 0, dp(this@MainActivity, 12))
+        })
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+        r.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46))
+        setScreen(r)
+    }
 }
