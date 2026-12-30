@@ -4,7 +4,13 @@ import android.Manifest
 import android.bluetooth.*
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.animation.ValueAnimator
+import android.view.animation.LinearInterpolator
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -109,12 +115,17 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(this@MainActivity, 20), dp(this@MainActivity, 12), dp(this@MainActivity, 20), dp(this@MainActivity, 12))
         }
+        val hero = FrameLayout(this)
         val artwork = ImageView(this).apply {
-            setImageResource(R.drawable.welcome_community); scaleType = ImageView.ScaleType.FIT_CENTER
+            setImageResource(R.drawable.welcome_community)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "NotHING community welcome artwork"
         }
-        c.addView(artwork, LinearLayout.LayoutParams(-1, 0, 1f))
-        artwork.alpha = 0.9f
-        artwork.animate().alpha(1f).setDuration(900L).start()
+        hero.addView(artwork, FrameLayout.LayoutParams(-1, -1))
+        hero.addView(WelcomeNetworkOverlay(this), FrameLayout.LayoutParams(-1, -1))
+        c.addView(hero, LinearLayout.LayoutParams(-1, 0, 1f))
+        hero.alpha = 0.9f
+        hero.animate().alpha(1f).setDuration(900L).start()
         c.addView(text(this, getString(R.string.welcome_title), 27f, ThemeHelper.mint).apply { typeface = Typeface.DEFAULT_BOLD })
         c.addView(text(this, getString(R.string.welcome_subtitle), 14f, ThemeHelper.gray))
         c.addView(text(this, getString(R.string.welcome_stay), 16f))
@@ -526,4 +537,91 @@ This policy describes the current implementation and is not a legal guarantee. R
         r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46))
         setScreen(r)
     }
+    private class WelcomeNetworkOverlay(context: Context) : View(context) {
+        private val mint = Color.rgb(63, 231, 196)
+        private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = mint; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND
+        }
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(220, 8, 18, 21); style = Paint.Style.FILL
+        }
+        private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 5200L
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = LinearInterpolator()
+            addUpdateListener { progress = it.animatedValue as Float; invalidate() }
+        }
+        private var progress = 0f
+        private val phones = 3
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            animator.start()
+        }
+
+        override fun onDetachedFromWindow() {
+            animator.cancel()
+            super.onDetachedFromWindow()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val cx = width / 2f
+            val cy = height * 0.53f
+            val radius = minOf(width, height) * 0.31f
+            glow.strokeWidth = dp(context, 1.2f).toFloat()
+            glow.alpha = 105
+            canvas.drawCircle(cx, cy, radius, glow)
+            glow.alpha = 55
+            canvas.drawCircle(cx, cy, radius * 1.13f, glow)
+
+            val points = ArrayList<Pair<Float, Float>>()
+            for (i in 0 until phones) {
+                val angle = (Math.PI * 2.0 * i / phones) - Math.PI / 2.0 + progress * Math.PI * 2.0
+                val x = cx + kotlin.math.cos(angle).toFloat() * radius
+                val y = cy + kotlin.math.sin(angle).toFloat() * radius * 0.72f
+                points.add(Pair(x, y))
+            }
+
+            glow.alpha = 135
+            glow.strokeWidth = dp(context, 1.5f).toFloat()
+            points.forEach { (x, y) ->
+                val path = Path().apply {
+                    moveTo(cx, cy)
+                    quadTo((cx + x) / 2f, (cy + y) / 2f - dp(context, 10), x, y)
+                }
+                canvas.drawPath(path, glow)
+            }
+
+            points.forEachIndexed { index, point ->
+                val (x, y) = point
+                val pulse = 0.75f + 0.25f * kotlin.math.sin((progress * Math.PI * 2.0 + index).toFloat())
+                glow.style = Paint.Style.FILL
+                glow.alpha = (150 * pulse).toInt()
+                canvas.drawCircle(x, y, dp(context, 3f).toFloat(), glow)
+                glow.style = Paint.Style.STROKE
+                val w = dp(context, 20f).toFloat()
+                val h = dp(context, 31f).toFloat()
+                val rect = RectF(x - w / 2f, y - h / 2f, x + w / 2f, y + h / 2f)
+                fill.alpha = 225
+                canvas.drawRoundRect(rect, dp(context, 4f).toFloat(), dp(context, 4f).toFloat(), fill)
+                glow.alpha = 235
+                glow.strokeWidth = dp(context, 1.4f).toFloat()
+                canvas.drawRoundRect(rect, dp(context, 4f).toFloat(), dp(context, 4f).toFloat(), glow)
+                canvas.drawLine(x - dp(context, 4f), y + h * 0.31f, x + dp(context, 4f), y + h * 0.31f, glow)
+                glow.style = Paint.Style.FILL
+                canvas.drawCircle(x, y - h * 0.34f, dp(context, 1.5f).toFloat(), glow)
+                glow.style = Paint.Style.STROKE
+            }
+
+            val packetPhase = (progress * 3f) % 1f
+            val px = cx + (points[0].first - cx) * packetPhase
+            val py = cy + (points[0].second - cy) * packetPhase
+            glow.style = Paint.Style.FILL
+            glow.alpha = 245
+            canvas.drawCircle(px, py, dp(context, 3.2f).toFloat(), glow)
+            glow.style = Paint.Style.STROKE
+        }
+    }
+
 }
