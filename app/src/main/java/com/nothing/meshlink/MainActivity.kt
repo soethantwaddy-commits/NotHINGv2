@@ -312,7 +312,7 @@ class MainActivity : AppCompatActivity() {
         items.forEachIndexed { index, item ->
             if (index % 4 == 0) {
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; weightSum = 4f }
-                grid.addView(row, LinearLayout.LayoutParams(-1, dp(this, 116)).apply {
+                grid.addView(row, LinearLayout.LayoutParams(-1, dp(this, 124)).apply {
                     bottomMargin = dp(this@MainActivity, 8)
                 })
                 for (column in 0 until 4) {
@@ -322,8 +322,8 @@ class MainActivity : AppCompatActivity() {
                     val card = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         gravity = Gravity.CENTER
-                        setPadding(dp(this@MainActivity, 3), dp(this@MainActivity, 7),
-                            dp(this@MainActivity, 3), dp(this@MainActivity, 7))
+                        setPadding(dp(this@MainActivity, 5), dp(this@MainActivity, 6),
+                            dp(this@MainActivity, 5), dp(this@MainActivity, 6))
                         background = GradientDrawable().apply {
                             setColor(ThemeHelper.panel)
                             cornerRadius = dp(this@MainActivity, 14).toFloat()
@@ -333,12 +333,17 @@ class MainActivity : AppCompatActivity() {
                         isFocusable = true
                         setOnClickListener { sound.click(); tile.third.invoke() }
                     }
+                    val iconSize = (resources.configuration.screenWidthDp / 10).coerceIn(30, 38)
                     card.addView(ImageView(this).apply {
                         setImageResource(tile.second)
                         setColorFilter(ThemeHelper.mint)
                         scaleType = ImageView.ScaleType.FIT_CENTER
-                    }, LinearLayout.LayoutParams(dp(this, 28), dp(this, 28)))
-                    card.addView(text(this, tile.first, 10f, Color.WHITE).apply {
+                        adjustViewBounds = true
+                        setPadding(dp(this@MainActivity, 1), dp(this@MainActivity, 1),
+                            dp(this@MainActivity, 1), dp(this@MainActivity, 1))
+                        contentDescription = tile.first
+                    }, LinearLayout.LayoutParams(dp(this, iconSize), dp(this, iconSize)))
+                    card.addView(text(this, tile.first, 10.5f, Color.WHITE).apply {
                         gravity = Gravity.CENTER
                         maxLines = 2
                         setPadding(0, dp(this@MainActivity, 5), 0, 0)
