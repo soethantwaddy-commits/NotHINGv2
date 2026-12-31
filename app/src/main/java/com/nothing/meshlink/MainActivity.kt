@@ -187,11 +187,11 @@ class MainActivity : AppCompatActivity() {
                 dp(this@MainActivity, 26), dp(this@MainActivity, 28))
         }
         content.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
-        content.addView(text(this, "N", 104f, ThemeHelper.mint).apply {
-            gravity = Gravity.CENTER
-            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
-            contentDescription = "Temporary text mark"
-        }, LinearLayout.LayoutParams(dp(this, 148), dp(this, 148)))
+        content.addView(ImageView(this).apply {
+            setImageResource(R.drawable.meshlink_logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = getString(R.string.app_brand)
+        }, LinearLayout.LayoutParams(dp(this, 180), dp(this, 180)))
         content.addView(text(this, getString(R.string.app_brand), 32f, ThemeHelper.mint).apply {
             typeface = Typeface.DEFAULT_BOLD
             setPadding(0, dp(this@MainActivity, 8), 0, dp(this@MainActivity, 2))
@@ -269,9 +269,10 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(this@MainActivity, 8), dp(this@MainActivity, 8),
                 dp(this@MainActivity, 8), dp(this@MainActivity, 14))
         }
-        header.addView(text(this, "N", 48f, ThemeHelper.mint).apply {
-            gravity = Gravity.CENTER
-            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+        header.addView(ImageView(this).apply {
+            setImageResource(R.drawable.meshlink_logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = getString(R.string.app_brand)
         }, LinearLayout.LayoutParams(dp(this, 66), dp(this, 66)))
         val brand = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -778,7 +779,7 @@ class MainActivity : AppCompatActivity() {
                 if (query.isNotEmpty()) {
                     val matches = history.filter { it.second.contains(query, ignoreCase = true) }
                     val result = if (matches.isEmpty()) "No matching messages"
-                    else matches.takeLast(30).joinToString("\\n\\n") {
+                    else matches.takeLast(30).joinToString("\n\n") {
                         (if (it.first) "You: " else "Peer: ") + it.second.take(220)
                     }
                     AlertDialog.Builder(this).setTitle("Search results")
@@ -945,8 +946,10 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(this@MainActivity, 12), 0, dp(this@MainActivity, 4))
         })
         root.addView(text(this,
-            "NotHING MeshLink\\nVersion " + packageManager.getPackageInfo(packageName, 0).versionName +
-                "\\nDeveloper: JUST NotHING\\nOffline communication project.",
+            """NotHING MeshLink
+Version ${packageManager.getPackageInfo(packageName, 0).versionName}
+Developer: JUST NotHING
+Offline communication project.""",
             13f, ThemeHelper.gray))
         root.addView(text(this, "Privacy & Security", 13f, ThemeHelper.gray).apply {
             setPadding(0, dp(this@MainActivity, 12), 0, dp(this@MainActivity, 4))
