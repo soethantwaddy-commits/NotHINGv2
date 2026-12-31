@@ -400,8 +400,8 @@ class MainActivity : AppCompatActivity() {
         val r = root(this); r.addView(text(this, getString(R.string.bt_title), 22f, ThemeHelper.mint).apply { typeface = Typeface.DEFAULT_BOLD })
         status = text(this, "Not connected", 13f, ThemeHelper.gray); r.addView(status)
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(btn(this, "Listen BT") { startListen() }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 44), 1f).apply { rightMargin = dp(this@MainActivity, 4) })
-        row1.addView(btn(this, "Paired BT") { showDevices() }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 44), 1f).apply { leftMargin = dp(this@MainActivity, 4) })
+        row1.addView(btn(this, "Listen") { startListen() }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 44), 1f).apply { rightMargin = dp(this@MainActivity, 4) })
+        row1.addView(btn(this, "Find Paired Devices") { showDevices() }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 44), 1f).apply { leftMargin = dp(this@MainActivity, 4) })
         r.addView(row1)
         deviceList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; r.addView(deviceList)
         messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -944,6 +944,13 @@ class MainActivity : AppCompatActivity() {
             prefs.edit().putBoolean("sound_enabled", sound.enabled).apply()
             showSettings()
         }, params(this, 46))
+        root.addView(text(this, "App Information", 13f, ThemeHelper.gray).apply {
+            setPadding(0, dp(this@MainActivity, 12), 0, dp(this@MainActivity, 4))
+        })
+        root.addView(text(this,
+            "NotHING MeshLink\\nVersion " + packageManager.getPackageInfo(packageName, 0).versionName +
+                "\\nDeveloper: JUST NotHING\\nOffline communication project.",
+            13f, ThemeHelper.gray))
         root.addView(text(this, "Privacy & Security", 13f, ThemeHelper.gray).apply {
             setPadding(0, dp(this@MainActivity, 12), 0, dp(this@MainActivity, 4))
         })
