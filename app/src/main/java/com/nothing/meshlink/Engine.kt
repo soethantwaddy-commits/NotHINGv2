@@ -278,6 +278,64 @@ object MeshOutbox {
     }
 }
 
+
+object MeshReceipts {
+    private const val PREFS = "nothing_prefs"
+    private const val KEY = "mesh_unread_receipts"
+    private const val LIMIT = 200
+
+    @Synchronized
+    fun recordIncoming(ctx: Context, messageId: String, senderId: String) {
+        if (messageId.isBlank() || senderId.isBlank()) return
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val items = read(LocalVault.decrypt(prefs.getString(KEY, null)))
+        if (items.any { it.first == messageId }) return
+        items.add(messageId to senderId)
+        while (items.size > LIMIT) items.removeAt(0)
+        save(prefs, items)
+    }
+
+    @Synchronized
+    fun unread(ctx: Context): List<Pair<String, String>> {
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return read(LocalVault.decrypt(prefs.getString(KEY, null))).toList()
+    }
+
+    @Synchronized
+    fun markRead(ctx: Context, messageId: String) {
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val items = read(LocalVault.decrypt(prefs.getString(KEY, null)))
+        if (items.removeAll { it.first == messageId }) save(prefs, items)
+    }
+
+    private fun save(prefs: android.content.SharedPreferences, items: List<Pair<String, String>>) {
+        val array = JSONArray()
+        items.forEach { (id, sender) ->
+            array.put(org.json.JSONObject().put("id", id).put("sender", sender))
+        }
+        LocalVault.encrypt(array.toString())?.let { encrypted ->
+            prefs.edit().putString(KEY, encrypted).apply()
+        }
+    }
+
+    private fun read(raw: String?): MutableList<Pair<String, String>> {
+        val result = mutableListOf<Pair<String, String>>()
+        if (raw.isNullOrBlank()) return result
+        return try {
+            val array = JSONArray(raw)
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val id = item.optString("id")
+                val sender = item.optString("sender")
+                if (id.isNotBlank() && sender.isNotBlank()) result.add(id to sender)
+            }
+            result
+        } catch (_: Exception) {
+            result
+        }
+    }
+}
+
 object ImageHelper {
     fun toBase64(ctx: Context, uri: Uri, maxKb: Int = 100): String? {
         return try {
