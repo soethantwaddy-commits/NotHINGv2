@@ -182,10 +182,8 @@ class MainActivity : AppCompatActivity() {
             contentDescription = getString(R.string.welcome_subtitle)
         }
         root.addView(artwork, FrameLayout.LayoutParams(-1, -1))
-        root.addView(View(this).apply {
-            setBackgroundColor(Color.argb(155, 0, 0, 0))
-        }, FrameLayout.LayoutParams(-1, -1))
-
+        root.addView(View(this).apply { setBackgroundColor(Color.argb(155, 0, 0, 0)) },
+            FrameLayout.LayoutParams(-1, -1))
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -208,19 +206,10 @@ class MainActivity : AppCompatActivity() {
         })
         content.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
         content.addView(text(this, getString(R.string.welcome_stay), 19f, Color.WHITE))
-        val button = Button(this).apply {
-            text = getString(R.string.get_started)
-            textSize = 17f
-            isAllCaps = false
-            setTextColor(ThemeHelper.dark)
-            typeface = Typeface.DEFAULT_BOLD
-            background = GradientDrawable().apply {
-                setColor(ThemeHelper.mint)
-                cornerRadius = dp(this@MainActivity, 18).toFloat()
-            }
-            setOnClickListener { sound.click(); showMainMenu() }
-        }
-        content.addView(button, LinearLayout.LayoutParams(-1, dp(this, 56)).apply {
+        content.addView(btn(this, getString(R.string.get_started)) {
+            sound.click()
+            showPolicies()
+        }, LinearLayout.LayoutParams(-1, dp(this, 56)).apply {
             topMargin = dp(this@MainActivity, 18)
         })
         content.addView(text(this, getString(R.string.just_nothing), 12f, ThemeHelper.mint).apply {
@@ -230,8 +219,53 @@ class MainActivity : AppCompatActivity() {
         setScreen(root)
     }
 
+    fun showPolicies() {
+        currentScreen = "policies"
+        val root = root(this)
+        root.addView(text(this, "Terms & Privacy", 24f, ThemeHelper.mint).apply {
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        root.addView(text(this,
+            "Please read the policies before using NotHING MeshLink. Open each section to read it.",
+            13f, ThemeHelper.gray))
+        val sections = listOf(
+            "Terms of Service" to "NotHING MeshLink is an offline communication app. You are responsible for the content you send and for obtaining permission before sharing another person's content. Do not use the app to harass, threaten, deceive, or distribute unlawful content. Connections depend on device compatibility, radio range, Android permissions, and network conditions. Delivery is not guaranteed. Features and these terms may change in future versions.",
+            "Privacy Policy" to "The app is designed for direct device-to-device communication. It does not require an account to use its local Bluetooth and Wi-Fi Direct features. Chat history, contacts, settings, and pending message data are stored locally on this device. Clearing chat history removes saved chat messages from the app. Android system permissions are used for the related app features.",
+            "Bluetooth & Permissions" to "Bluetooth permissions allow the app to discover paired devices and create Bluetooth connections. Location permission may be required by Android for nearby-device discovery on some Android versions. Nearby Wi-Fi Devices permission may be required on supported Android versions for Wi-Fi Direct. Microphone permission is requested when you use voice-note recording. You can manage permissions in Android Settings; denying a permission disables the related feature.",
+            "Data & Security" to "Local app data is protected using Android Keystore-backed encryption. Optional shared-key encryption protects text and image messages when enabled and when the same key is configured on every participating device. File and voice-note transfers are not protected by that shared-key encryption. The app does not currently provide automatic key exchange, identity verification, or guaranteed end-to-end encryption. Keep your device and shared key secure.",
+            "Acceptable Use" to "Use the app lawfully and respectfully. Do not attempt to disrupt other devices, access data without permission, or use the app to transmit harmful or illegal material. You are responsible for checking that recipients are correct before sending messages or files."
+        )
+        sections.forEach { (title, body) ->
+            root.addView(btn(this, "READ • " + title) {
+                AlertDialog.Builder(this).setTitle(title).setMessage(body)
+                    .setPositiveButton("Close", null).show()
+            }, params(this, 48))
+        }
+        val accepted = CheckBox(this).apply {
+            text = "I have read and accept all Terms, Privacy, Bluetooth & Permissions, Data & Security, and Acceptable Use policies."
+            setTextColor(Color.WHITE)
+            buttonTintList = android.content.res.ColorStateList.valueOf(ThemeHelper.mint)
+            setPadding(0, dp(this@MainActivity, 10), 0, dp(this@MainActivity, 10))
+        }
+        root.addView(accepted)
+        val continueButton = btn(this, "ACCEPT ALL & CONTINUE") {
+            if (accepted.isChecked) {
+                prefs.edit().putBoolean("policies_accepted", true).apply()
+                sound.click()
+                showMainMenu()
+            }
+        }.apply { isEnabled = false; alpha = 0.45f }
+        accepted.setOnCheckedChangeListener { _, checked ->
+            continueButton.isEnabled = checked
+            continueButton.alpha = if (checked) 1f else 0.45f
+        }
+        root.addView(continueButton, params(this, 52))
+        root.addView(btn(this, "Back to Welcome") { showWelcome() }, params(this, 44))
+        setScreen(root)
+    }
+
     fun showMainMenu() {
-        currentScreen = "home"
+        currentScreen = "menu"
         val root = root(this)
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -242,8 +276,11 @@ class MainActivity : AppCompatActivity() {
         header.addView(ImageView(this).apply {
             setImageResource(R.drawable.meshlink_logo)
             scaleType = ImageView.ScaleType.FIT_CENTER
-        }, LinearLayout.LayoutParams(dp(this, 62), dp(this, 62)))
-        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
+        }, LinearLayout.LayoutParams(dp(this, 66), dp(this, 66)))
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         brand.addView(text(this, getString(R.string.app_brand), 23f, ThemeHelper.mint).apply {
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.START
@@ -253,68 +290,104 @@ class MainActivity : AppCompatActivity() {
         })
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(header)
-
-        val menuScroll = ScrollView(this).apply { isFillViewport = false }
-        val menu = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(this@MainActivity, 4), dp(this@MainActivity, 2),
-                dp(this@MainActivity, 4), dp(this@MainActivity, 8))
-        }
         val items = listOf(
+            Triple("Home", R.drawable.ic_nav_home) { showDashboard() },
             Triple(getString(R.string.menu_chat), R.drawable.ic_nav_chat) { showChat() },
             Triple("Radar", R.drawable.ic_nav_radar) { showRadar() },
+            Triple(getString(R.string.menu_settings), R.drawable.ic_nav_settings) { showSettings() },
+            Triple(getString(R.string.menu_contacts), R.drawable.ic_nav_contacts) { showContacts() },
             Triple(getString(R.string.menu_wifi), R.drawable.ic_nav_wifi) { showWifi() },
             Triple(getString(R.string.menu_mesh), R.drawable.ic_nav_mesh) { showMesh() },
-            Triple(getString(R.string.menu_contacts), R.drawable.ic_nav_contacts) { showContacts() },
-            Triple(getString(R.string.menu_settings), R.drawable.ic_nav_settings) { showSettings() },
             Triple(getString(R.string.menu_about), R.drawable.ic_nav_about) { showAbout() }
         )
-        var currentRow: LinearLayout? = null
-        items.forEachIndexed { index, item ->
-            if (index % 2 == 0) {
-                currentRow = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    weightSum = 2f
-                }
-                menu.addView(currentRow, LinearLayout.LayoutParams(-1, dp(this, 92)).apply {
-                    bottomMargin = dp(this@MainActivity, 10)
-                })
-            }
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(this@MainActivity, 14), dp(this@MainActivity, 10),
-                    dp(this@MainActivity, 10), dp(this@MainActivity, 10))
-                background = GradientDrawable().apply {
-                    setColor(ThemeHelper.panel)
-                    cornerRadius = dp(this@MainActivity, 18).toFloat()
-                    setStroke(dp(this@MainActivity, 1), Color.argb(105, 0, 230, 190))
-                }
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { sound.click(); item.third.invoke() }
-            }
-            card.addView(ImageView(this).apply {
-                setImageResource(item.second)
-                setColorFilter(ThemeHelper.mint)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-            }, LinearLayout.LayoutParams(dp(this, 30), dp(this, 30)))
-            card.addView(text(this, item.first, 12f, Color.WHITE).apply {
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                maxLines = 2
-                setPadding(dp(this@MainActivity, 10), 0, 0, 0)
-                typeface = Typeface.DEFAULT_BOLD
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            currentRow?.addView(card, LinearLayout.LayoutParams(0, -1, 1f).apply {
-                if (index % 2 == 0) marginEnd = dp(this@MainActivity, 6)
-                else marginStart = dp(this@MainActivity, 6)
-            })
+        val grid = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(this@MainActivity, 2), dp(this@MainActivity, 2),
+                dp(this@MainActivity, 2), dp(this@MainActivity, 8))
         }
-        menuScroll.addView(menu)
-        root.addView(menuScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        items.forEachIndexed { index, item ->
+            if (index % 4 == 0) {
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; weightSum = 4f }
+                grid.addView(row, LinearLayout.LayoutParams(-1, dp(this, 116)).apply {
+                    bottomMargin = dp(this@MainActivity, 8)
+                })
+                for (column in 0 until 4) {
+                    val tileIndex = index + column
+                    if (tileIndex >= items.size) break
+                    val tile = items[tileIndex]
+                    val card = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER
+                        setPadding(dp(this@MainActivity, 3), dp(this@MainActivity, 7),
+                            dp(this@MainActivity, 3), dp(this@MainActivity, 7))
+                        background = GradientDrawable().apply {
+                            setColor(ThemeHelper.panel)
+                            cornerRadius = dp(this@MainActivity, 14).toFloat()
+                            setStroke(dp(this@MainActivity, 1), Color.argb(105, 0, 230, 190))
+                        }
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener { sound.click(); tile.third.invoke() }
+                    }
+                    card.addView(ImageView(this).apply {
+                        setImageResource(tile.second)
+                        setColorFilter(ThemeHelper.mint)
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                    }, LinearLayout.LayoutParams(dp(this, 28), dp(this, 28)))
+                    card.addView(text(this, tile.first, 10f, Color.WHITE).apply {
+                        gravity = Gravity.CENTER
+                        maxLines = 2
+                        setPadding(0, dp(this@MainActivity, 5), 0, 0)
+                        typeface = Typeface.DEFAULT_BOLD
+                    }, LinearLayout.LayoutParams(-1, -2))
+                    row.addView(card, LinearLayout.LayoutParams(0, -1, 1f).apply {
+                        if (column > 0) marginStart = dp(this@MainActivity, 4)
+                        if (column < 3) marginEnd = dp(this@MainActivity, 4)
+                    })
+                }
+            }
+        }
+        root.addView(grid, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(text(this, getString(R.string.just_nothing), 11f, ThemeHelper.mint).apply {
-            setPadding(0, dp(this@MainActivity, 8), 0, dp(this@MainActivity, 4))
+            setPadding(0, dp(this@MainActivity, 6), 0, dp(this@MainActivity, 4))
         })
+        setScreen(root)
+    }
+
+    fun showDashboard() {
+        currentScreen = "dashboard"
+        val root = root(this)
+        root.addView(text(this, "Home Dashboard", 24f, ThemeHelper.mint).apply {
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        root.addView(text(this, "NotHING MeshLink • Stay Connected. Anywhere.", 13f, ThemeHelper.gray))
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(this@MainActivity, 14), dp(this@MainActivity, 12),
+                dp(this@MainActivity, 14), dp(this@MainActivity, 12))
+            background = GradientDrawable().apply {
+                setColor(ThemeHelper.panel)
+                cornerRadius = dp(this@MainActivity, 16).toFloat()
+            }
+        }
+        panel.addView(text(this,
+            "Bluetooth peers: " + btPeers.count { it.isConnected } + "\n" +
+                "Wi-Fi peers: " + (wifiSocket?.peerCount() ?: 0) + "\n" +
+                "Pending messages: " + MeshOutbox.pending(this).size + "\n" +
+                "Nearby devices: open Radar to scan",
+            14f, Color.WHITE))
+        root.addView(panel, params(this, 126))
+        root.addView(text(this, "Recent Messages", 17f, ThemeHelper.mint).apply {
+            setPadding(0, dp(this@MainActivity, 14), 0, dp(this@MainActivity, 6))
+        })
+        val recent = history.takeLast(5)
+        root.addView(text(this,
+            if (recent.isEmpty()) "No recent messages yet" else recent.joinToString("\n") {
+                (if (it.first) "You: " else "Peer: ") + it.second.removePrefix("MSG|").take(100)
+            }, 13f, ThemeHelper.gray), LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(btn(this, "Open Chat") { showChat() }, params(this, 48))
+        root.addView(btn(this, "Open Radar") { showRadar() }, params(this, 48))
+        root.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44))
         setScreen(root)
     }
 
