@@ -80,7 +80,11 @@ class MainActivity : AppCompatActivity() {
         history.addAll(ChatStorage.load(this))
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (currentScreen == "home" || currentScreen == "welcome") exitDialog() else showMainMenu()
+                when (currentScreen) {
+                    "menu", "welcome" -> exitDialog()
+                    "policies" -> showWelcome()
+                    else -> showMainMenu()
+                }
             }
         })
         hideSys(); showWelcome()
