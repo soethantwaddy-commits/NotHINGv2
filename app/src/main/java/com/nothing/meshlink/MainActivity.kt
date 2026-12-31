@@ -179,7 +179,7 @@ class MainActivity : AppCompatActivity() {
 
     fun showWelcome() {
         currentScreen = "welcome"
-        val root = FrameLayout(this).apply { setBackgroundColor(ThemeHelper.background) }
+        val root = FrameLayout(this).apply { setBackgroundColor(ThemeHelper.dark) }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
