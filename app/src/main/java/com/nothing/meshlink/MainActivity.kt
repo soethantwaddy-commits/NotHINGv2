@@ -179,15 +179,7 @@ class MainActivity : AppCompatActivity() {
 
     fun showWelcome() {
         currentScreen = "welcome"
-        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        val artwork = ImageView(this).apply {
-            setImageResource(R.drawable.welcome_community)
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            contentDescription = getString(R.string.welcome_subtitle)
-        }
-        root.addView(artwork, FrameLayout.LayoutParams(-1, -1))
-        root.addView(View(this).apply { setBackgroundColor(Color.argb(155, 0, 0, 0)) },
-            FrameLayout.LayoutParams(-1, -1))
+        val root = FrameLayout(this).apply { setBackgroundColor(ThemeHelper.background) }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -195,10 +187,10 @@ class MainActivity : AppCompatActivity() {
                 dp(this@MainActivity, 26), dp(this@MainActivity, 28))
         }
         content.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
-        content.addView(ImageView(this).apply {
-            setImageResource(R.drawable.meshlink_logo)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = getString(R.string.app_brand)
+        content.addView(text(this, "N", 104f, ThemeHelper.mint).apply {
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+            contentDescription = "Temporary text mark"
         }, LinearLayout.LayoutParams(dp(this, 148), dp(this, 148)))
         content.addView(text(this, getString(R.string.app_brand), 32f, ThemeHelper.mint).apply {
             typeface = Typeface.DEFAULT_BOLD
@@ -277,9 +269,9 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(this@MainActivity, 8), dp(this@MainActivity, 8),
                 dp(this@MainActivity, 8), dp(this@MainActivity, 14))
         }
-        header.addView(ImageView(this).apply {
-            setImageResource(R.drawable.meshlink_logo)
-            scaleType = ImageView.ScaleType.FIT_CENTER
+        header.addView(text(this, "N", 48f, ThemeHelper.mint).apply {
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
         }, LinearLayout.LayoutParams(dp(this, 66), dp(this, 66)))
         val brand = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
