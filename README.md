@@ -1,36 +1,41 @@
-# NotHING — MeshLink starter
+# NotHING MeshLink
 
-Android/Kotlin starter for offline nearby communication.
+NotHING MeshLink is a native Android Kotlin app for nearby, offline communication.
 
-## Included in this clean replacement
-- Light Android UI.
-- Bluetooth Classic RFCOMM connection to already-paired phones.
-- Basic text chat.
-- File transfer (up to 100 MB per file).
-- Voice-note recording and transfer as an audio file.
-- GitHub Actions workflow that builds a debug APK.
+## Current project state
 
-## Not yet implemented
-- Wi-Fi Direct / hotspot transport and automatic Bluetooth↔Wi-Fi switching.
-- True multi-hop mesh routing / store-and-forward relay.
-- Live voice calls. Voice notes are recorded then sent as files.
-- Device discovery beyond the Android paired-device list.
+- Android Views UI (not Jetpack Compose).
+- Package / application ID: `com.nothing.meshlink`.
+- Bluetooth Classic RFCOMM chat with paired devices.
+- Text and compressed image messages.
+- Local chat history.
+- Wi-Fi Direct peer discovery and a manual TCP host/client socket.
+- BLE and paired-device radar scan.
+- Basic TTL-based packet relay across whichever Bluetooth and Wi-Fi socket links are active.
 
-These are intentionally not described as finished features. This starter is a Bluetooth baseline, not yet a full mesh messenger.
+## Mesh relay limitations
+
+The app has an early relay layer with duplicate-packet suppression and a hop limit. It is not yet a production mesh network. The Wi-Fi Direct socket helper currently accepts one TCP peer at a time. Store-and-forward, automatic route discovery, multi-peer connection management, encryption, and reliable delivery acknowledgements are not implemented. These capabilities require further engineering and multi-device testing before they can be described as complete.
 
 ## Build
-- Android Studio: open this folder, allow Gradle sync, then Build > Build APK(s).
-- GitHub: push to `main` or `master`, or run the `Android APK` workflow manually. Download the `NotHING-debug-apk` artifact.
-- JDK 17, Android SDK Platform 35, Build Tools 35.0.0, Gradle 8.9.
 
-## Connect two phones
-1. Install the APK on both Android phones.
+GitHub Actions builds a debug APK using JDK 17 and Gradle 8.9.
+
+- Minimum SDK: 26
+- Target SDK: 32
+- Compile SDK: 35
+- Java / Kotlin JVM target: 17
+
+Push to `main` or a `codex/**` branch, or run the workflow manually. Download the `NotHING-APK` artifact from the completed workflow run.
+
+## Test plan
+
+1. Install the debug APK on two Android phones.
 2. Pair the phones in Android Settings → Bluetooth.
-3. On phone A tap **Listen**.
-4. On phone B tap **Find devices**, then tap phone A.
-5. Use chat, Send file, or Voice note.
+3. On phone A, open Chat and tap **Listen BT**.
+4. On phone B, open Chat → **Paired BT** and connect to phone A.
+5. Send text and an image in both directions.
+6. Separately test Wi-Fi Direct: discover peers, connect, then start the host socket on one device and the client socket on the other.
+7. For relay testing, use at least three devices with more than one active link and verify that a message is displayed once and does not circulate indefinitely.
 
-Both phones must have Bluetooth enabled and grant the requested permissions. Keep the app open while connected.
-
-## Build error fix
-The workflow deliberately does not request the obsolete SDK package named `tools`. It installs `platform-tools`, `platforms;android-35`, and `build-tools;35.0.0` instead.
+A successful code build does not by itself verify radio connectivity or multi-hop behavior on physical devices.

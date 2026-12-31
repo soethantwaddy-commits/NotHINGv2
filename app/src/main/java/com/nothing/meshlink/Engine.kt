@@ -105,15 +105,35 @@ object ImageHelper {
 }
 
 object MeshHelper {
-    private val seen = mutableSetOf<String>()
-    fun wrap(body: String, ttl: Int = 2) = "MESH|${UUID.randomUUID().toString().take(8)}|$ttl|me|ALL|$body"
+    // A bounded replay cache prevents duplicate delivery across Bluetooth and Wi-Fi.
+    private val seen = LinkedHashSet<String>()
+
+    fun wrap(body: String, ttl: Int = 2): String =
+        "MESH|${UUID.randomUUID()}|$ttl|me|ALL|$body"
+
     fun parse(raw: String): Array<String>? {
         val p = raw.split("|", limit = 6)
         return if (p.size == 6 && p[0] == "MESH") p.toTypedArray() else null
     }
+
+    @Synchronized
     fun fresh(id: String): Boolean {
-        if (seen.contains(id)) return false
-        seen.add(id); if (seen.size > 200) seen.clear(); return true
+        if (!seen.add(id)) return false
+        while (seen.size > 512) {
+            val oldest = seen.iterator()
+            if (oldest.hasNext()) {
+                oldest.next()
+                oldest.remove()
+            }
+        }
+        return true
+    }
+
+    // Preserve the original ID and payload while decrementing the hop limit.
+    fun forward(packet: Array<String>): String? {
+        val ttl = packet[2].toIntOrNull() ?: return null
+        if (ttl <= 1) return null
+        return packet.toMutableList().also { it[2] = (ttl - 1).toString() }.joinToString("|")
     }
 }
 
@@ -139,6 +159,7 @@ class WifiSocketHelper(private val onLine: (String) -> Unit, private val onSt: (
         } catch (_: Exception) {}
         onSt("Wi-Fi closed")
     }
+    fun isConnected(): Boolean = socket?.isConnected == true && socket?.isClosed == false
     fun close() { try { socket?.close() } catch (_: Exception) {}; try { server?.close() } catch (_: Exception) {}; socket = null; server = null }
 }
 
@@ -188,3 +209,63 @@ class RadarScan(private val ctx: Context, private val onFound: (String, String, 
         try { bt?.bluetoothLeScanner?.stopScan(cb) } catch (_: Exception) {}; onSt("Stopped")
     }
 }
+
+
+object AppBackup {
+    data class RestoredData(
+        val buddies: Set<String>,
+        val history: List<Pair<Boolean, String>>,
+        val soundEnabled: Boolean
+    )
+
+    fun encode(ctx: Context, history: List<Pair<Boolean, String>>): String {
+        val prefs = ctx.getSharedPreferences("nothing_prefs", 0)
+        val buddies = JSONArray()
+        (prefs.getStringSet("contacts", emptySet()) ?: emptySet()).sorted().forEach { buddies.put(it) }
+        val messages = JSONArray()
+        history.takeLast(60).forEach { (mine, body) ->
+            messages.put(JSONObject().apply { put("mine", mine); put("body", body) })
+        }
+        return JSONObject().apply {
+            put("format", "NotHING-MeshLink-Backup")
+            put("version", 1)
+            put("createdAt", System.currentTimeMillis())
+            put("buddies", buddies)
+            put("history", messages)
+            put("soundEnabled", prefs.getBoolean("sound_enabled", true))
+        }.toString(2)
+    }
+
+    fun decode(raw: String): RestoredData? {
+        return try {
+            if (raw.length > 12 * 1024 * 1024) {
+                null
+            } else {
+                val root = JSONObject(raw)
+                if (root.optString("format") != "NotHING-MeshLink-Backup" || root.optInt("version") != 1) {
+                    null
+                } else {
+                    val buddiesJson = root.optJSONArray("buddies") ?: return null
+                    val historyJson = root.optJSONArray("history") ?: return null
+                    if (buddiesJson.length() > 200 || historyJson.length() > 60) {
+                        null
+                    } else {
+                        val buddies = linkedSetOf<String>()
+                        for (i in 0 until buddiesJson.length()) {
+                            val name = buddiesJson.optString(i).trim()
+                            if (name.isNotEmpty() && name.length <= 80) buddies.add(name)
+                        }
+                        val history = mutableListOf<Pair<Boolean, String>>()
+                        for (i in 0 until historyJson.length()) {
+                            val item = historyJson.optJSONObject(i) ?: continue
+                            val body = item.optString("body")
+                            if (body.length <= 250_000) history.add(Pair(item.optBoolean("mine"), body))
+                        }
+                        RestoredData(buddies, history, root.optBoolean("soundEnabled", true))
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }}
