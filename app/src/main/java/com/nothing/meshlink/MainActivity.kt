@@ -1275,7 +1275,7 @@ class MainActivity : AppCompatActivity() {
     fun onLine(raw: String) {
         val packet = MeshHelper.parse(raw) ?: return
         val messageId = packet[1]
-        if (MeshHelper.hasSeen(messageId)) {
+        if (MeshSeenStore.contains(this, messageId) || MeshHelper.hasSeen(messageId)) {
             acknowledgePacket(packet)
             return
         }
@@ -1286,6 +1286,7 @@ class MainActivity : AppCompatActivity() {
         when {
             packet[5].startsWith("ACK|") -> {
                 MeshOutbox.acknowledge(this, packet[5].removePrefix("ACK|"))
+                MeshSeenStore.markProcessed(this, messageId)
                 MeshHelper.fresh(messageId)
                 val remaining = MeshOutbox.pending(this).size
                 runOnUiThread {
@@ -1298,6 +1299,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             packet[5].startsWith("READ|") -> {
+                MeshSeenStore.markProcessed(this, messageId)
                 MeshHelper.fresh(messageId)
                 runOnUiThread {
                     status?.text = tr("Message read by peer", "တစ်ဖက်အသုံးပြုသူက မက်ဆေ့ချ် ဖတ်ပြီးပါပြီ")
@@ -1305,7 +1307,7 @@ class MainActivity : AppCompatActivity() {
             }
             packet[5].startsWith("MSG|") || packet[5].startsWith("MSG64|") ||
                 packet[5].startsWith("IMG|") || packet[5].startsWith("ENC1|") -> {
-                if (handlePayload(packet[5], false)) {
+                if (handlePayload(packet[5], false, messageId)) {
                     MeshHelper.fresh(messageId)
                     if (prefs.getBoolean("read_receipts_enabled", true)) {
                         MeshReceipts.recordIncoming(this, messageId, packet[3])
@@ -1319,7 +1321,7 @@ class MainActivity : AppCompatActivity() {
         // Multi-hop mesh relay is disabled in the Bluetooth-first release.
     }
 
-    fun handlePayload(body: String, isMe: Boolean): Boolean {
+    fun handlePayload(body: String, isMe: Boolean, packetId: String? = null): Boolean {
         val isMessageContent = body.startsWith("MSG|") || body.startsWith("MSG64|")
         val decoded = when {
             body.startsWith("ENC1|") -> MessageCrypto.decrypt(this, body) ?: run {
@@ -1342,7 +1344,12 @@ class MainActivity : AppCompatActivity() {
             else -> return false
         }
         // Persist on the reader thread before allowing the packet to be acknowledged.
-        if (!ChatStorage.append(this, currentConversationId, isMe, message)) return false
+        val persisted = if (!isMe && packetId != null) {
+            MessageStore.saveIncoming(this, currentConversationId, packetId, message)
+        } else {
+            ChatStorage.append(this, currentConversationId, isMe, message)
+        }
+        if (!persisted) return false
         runOnUiThread {
             history.add(Pair(isMe, message))
             addBubble(message, isMe, false)

@@ -173,7 +173,7 @@ object LocalVault {
 
 private object MessageDatabase {
     private const val DB_NAME = "nothing_messages.db"
-    private const val DB_VERSION = 4
+    private const val DB_VERSION = 5
 
     private class Helper(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION) {
         override fun onCreate(db: SQLiteDatabase) {
@@ -188,6 +188,7 @@ private object MessageDatabase {
             db.execSQL("CREATE INDEX idx_messages_created ON messages(created_at, id)")
             db.execSQL("CREATE INDEX idx_messages_conversation ON messages(conversation_id, created_at, id)")
             createOutboxTable(db)
+            createProcessedTable(db)
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -199,6 +200,7 @@ private object MessageDatabase {
                 db.execSQL("CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id, created_at, id)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS idx_pending_created ON pending_packets(created_at)")
             }
+            if (oldVersion < 5) createProcessedTable(db)
         }
 
         private fun createOutboxTable(db: SQLiteDatabase) {
@@ -209,6 +211,15 @@ private object MessageDatabase {
                     "created_at INTEGER NOT NULL)"
             )
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_pending_created ON pending_packets(created_at)")
+        }
+
+        private fun createProcessedTable(db: SQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS processed_packets (" +
+                    "packet_id TEXT PRIMARY KEY," +
+                    "created_at INTEGER NOT NULL)"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_processed_created ON processed_packets(created_at)")
         }
     }
 
@@ -410,7 +421,65 @@ object MeshOutbox {
 }
 
 
+object MeshSeenStore {
+    private const val MAX_PROCESSED = 5_000
+
+    @Synchronized
+    fun contains(context: Context, packetId: String): Boolean {
+        if (packetId.isBlank()) return false
+        return MessageDatabase.readable(context).query(
+            "processed_packets", arrayOf("packet_id"), "packet_id = ?",
+            arrayOf(packetId), null, null, null
+        ).use { it.moveToFirst() }
+    }
+
+    @Synchronized
+    fun markProcessed(context: Context, packetId: String): Boolean {
+        if (packetId.isBlank()) return false
+        return try {
+            val db = MessageDatabase.writable(context)
+            val values = ContentValues().apply {
+                put("packet_id", packetId)
+                put("created_at", System.currentTimeMillis())
+            }
+            val inserted = db.insertWithOnConflict(
+                "processed_packets", null, values, SQLiteDatabase.CONFLICT_IGNORE
+            )
+            if (inserted == -1L && !contains(context, packetId)) return false
+            db.execSQL(
+                "DELETE FROM processed_packets WHERE packet_id IN (" +
+                    "SELECT packet_id FROM processed_packets ORDER BY created_at DESC LIMIT -1 OFFSET $MAX_PROCESSED)"
+            )
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+}
+
 object MessageStore {
+    @Synchronized
+    fun saveIncoming(
+        context: Context,
+        conversationId: String,
+        packetId: String,
+        text: String
+    ): Boolean {
+        val db = try { MessageDatabase.writable(context) } catch (_: Exception) { return false }
+        return try {
+            db.beginTransaction()
+            if (MeshSeenStore.contains(context, packetId)) return false
+            val messageSaved = ChatStorage.append(context, conversationId, false, text)
+            val packetMarked = messageSaved && MeshSeenStore.markProcessed(context, packetId)
+            if (packetMarked) db.setTransactionSuccessful()
+            packetMarked
+        } catch (_: Exception) {
+            false
+        } finally {
+            if (db.inTransaction()) db.endTransaction()
+        }
+    }
+
     @Synchronized
     fun saveOutgoing(
         context: Context,
