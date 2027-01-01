@@ -31,6 +31,9 @@ import android.net.wifi.p2p.*
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
+import javax.crypto.Cipher
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.KeyGenerator
 import java.security.KeyStore
 import android.security.keystore.KeyProperties
