@@ -150,7 +150,7 @@ class MainActivity : AppCompatActivity() {
                 when (currentScreen) {
                     "home", "menu", "welcome" -> exitDialog()
                     "policies" -> showWelcome()
-                    "settings_notifications", "settings_chat", "settings_account" -> showSettings()
+                    "settings_notifications", "settings_chat", "settings_account", "about" -> showSettings()
                     else -> showDashboard()
                 }
             }
@@ -1591,4 +1591,5 @@ class MainActivity : AppCompatActivity() {
         screen.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
         addBottomNavigation(screen, "settings")
         setScreen(screen)
-    }}
+    }
+}
