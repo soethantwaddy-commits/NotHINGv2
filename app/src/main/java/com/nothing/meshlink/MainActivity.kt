@@ -394,7 +394,7 @@ class MainActivity : AppCompatActivity() {
         radarScanning = false
         if (clearResults) {
             nearbyDevices.clear()
-            radarUsers?.removeAllViews()
+            renderNearbyUsers()
         }
         radarView?.setState(false, btPeers.any { it.isConnected }, nearbyDevices.size)
         radarStatus?.text = if (nearbyDevices.isEmpty()) tr("Radar paused • No users found", "Radar ရပ်ထားသည် • အသုံးပြုသူ မတွေ့ပါ")
@@ -420,7 +420,7 @@ class MainActivity : AppCompatActivity() {
         connectedPeerNodeId = null
         connectedNearbyName = null
         nearbyDevices.clear()
-        radarUsers?.removeAllViews()
+        renderNearbyUsers()
         radarView?.setState(false, false, 0, null)
         radarStatus?.text = tr("Disconnected • Tap Radar to search again", "ချိတ်ဆက်မှု ဖြုတ်ပြီး • ပြန်ရှာရန် Radar ကိုနှိပ်ပါ")
         status?.text = tr("Bluetooth disconnected", "Bluetooth ချိတ်ဆက်မှု ဖြုတ်ပြီး")
@@ -429,6 +429,7 @@ class MainActivity : AppCompatActivity() {
     private fun renderNearbyUsers() {
         val list = radarUsers ?: return
         list.removeAllViews()
+        radarUserScroll?.visibility = if (nearbyDevices.isEmpty()) View.GONE else View.VISIBLE
         nearbyDevices.values.forEach { device ->
             list.addView(btn(this, tr("NotHING user  •  Connect", "NotHING အသုံးပြုသူ • ချိတ်ဆက်ရန်")) { connectNearbyDevice(device) },
                 LinearLayout.LayoutParams(-1, dp(this, 38)).apply {
@@ -716,9 +717,12 @@ class MainActivity : AppCompatActivity() {
             topMargin = dp(this@MainActivity, 4)
         })
         radarUsers = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        radarUserScroll = ScrollView(this).apply {
+            addView(radarUsers)
+            visibility = if (nearbyDevices.isEmpty()) View.GONE else View.VISIBLE
+        }
         renderNearbyUsers()
-        screen.addView(ScrollView(this).apply { addView(radarUsers) },
-            LinearLayout.LayoutParams(-1, dp(this, 76)))
+        screen.addView(radarUserScroll, LinearLayout.LayoutParams(-1, dp(this, 76)))
         screen.addView(text(this, tr("Tap to discover • Tap again to stop • Tap connected Radar to disconnect", "ရှာဖွေရန်နှိပ်ပါ • ရပ်ရန်ထပ်နှိပ်ပါ • ချိတ်ဆက်ထားပါက ဖြုတ်ရန်နှိပ်ပါ"), 11f, ThemeHelper.gray))
         addBottomNavigation(screen, "home")
         setScreen(screen)
@@ -1074,7 +1078,7 @@ class MainActivity : AppCompatActivity() {
                 radarScanning = false
                 nearbyBluetooth.stopAll()
                 nearbyDevices.clear()
-                radarUsers?.removeAllViews()
+                renderNearbyUsers()
                 radarView?.setState(false, true, 0, identity.displayName)
                 connectedNearbyName = identity.displayName
                 startBluetoothForegroundService(identity.displayName)
