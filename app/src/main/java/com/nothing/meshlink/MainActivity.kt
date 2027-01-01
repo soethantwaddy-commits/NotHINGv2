@@ -398,6 +398,7 @@ class MainActivity : AppCompatActivity() {
         stopBluetoothForegroundService()
         btPeers.toList().forEach { try { it.close() } catch (_: Exception) {} }
         btPeers.clear()
+        btSocket = null
         verifiedPeerNames.clear()
         connectedPeerNodeId = null
         connectedNearbyName = null
