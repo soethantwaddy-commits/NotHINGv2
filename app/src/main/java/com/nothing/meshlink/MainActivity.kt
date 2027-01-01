@@ -48,12 +48,11 @@ class MainActivity : AppCompatActivity() {
     val localUserId by lazy { ProfileIdentity.userId(this) }
     @Volatile private var connectedPeerNodeId: String? = null
     @Volatile private var currentConversationId: String = ""
-    var serverSocket: BluetoothServerSocket? = null
+    @Volatile var serverSocket: BluetoothServerSocket? = null
     @Volatile var currentScreen = "welcome"
     var status: TextView? = null
     var messages: LinearLayout? = null
     var input: EditText? = null
-    var replyQuote: String? = null
     var deviceList: LinearLayout? = null
     var msgScroll: ScrollView? = null
     var radarStatus: TextView? = null
