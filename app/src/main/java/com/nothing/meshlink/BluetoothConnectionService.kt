@@ -33,6 +33,8 @@ class BluetoothConnectionService : Service() {
             }
             else -> {
                 val peerName = intent?.getStringExtra(EXTRA_PEER_NAME) ?: "NotHING user"
+                val isMyanmar = getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
+                    .getString("app_lang", "en-GB") == "my"
                 val openChat = Intent(this, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                     putExtra("open_chat", true)
@@ -46,8 +48,11 @@ class BluetoothConnectionService : Service() {
                 )
                 val notification = Notification.Builder(this, CHANNEL_ID)
                     .setSmallIcon(R.drawable.launcher_mark)
-                    .setContentTitle("NotHING Bluetooth active")
-                    .setContentText("Connected to $peerName • Tap to open Chat")
+                    .setContentTitle(if (isMyanmar) "NotHING Bluetooth ချိတ်ဆက်ထားသည်" else "NotHING Bluetooth active")
+                    .setContentText(
+                        if (isMyanmar) "$peerName နှင့် ချိတ်ဆက်ထားသည် • Chat ဖွင့်ရန်နှိပ်ပါ"
+                        else "Connected to $peerName • Tap to open Chat"
+                    )
                     .setContentIntent(pendingIntent)
                     .setCategory(Notification.CATEGORY_SERVICE)
                     .setOngoing(true)
