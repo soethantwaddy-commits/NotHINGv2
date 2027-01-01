@@ -26,7 +26,12 @@ import com.nothing.meshlink.ThemeHelper.dp
 import com.nothing.meshlink.ThemeHelper.params
 import com.nothing.meshlink.ThemeHelper.root
 import com.nothing.meshlink.ThemeHelper.text
-import java.io.BufferedReader
+import com.nothing.meshlink.mesh.MeshCrypto
+import com.nothing.meshlink.mesh.MeshEngine
+import com.nothing.meshlink.mesh.MeshPacket
+import com.nothing.meshlink.mesh.MeshProtocol
+import com.nothing.meshlink.mesh.MeshStoreForward
+import com.nothing.meshlink.mesh.MeshType
 import java.util.UUID
 import kotlin.concurrent.thread
 
@@ -48,6 +53,11 @@ class MainActivity : AppCompatActivity() {
     lateinit var sound: SoundManager
     lateinit var wifiHelper: WifiDirectHelper
     val prefs by lazy { getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE) }
+    val meshNodeId: Long by lazy {
+        prefs.getLong("mesh_node_id", 0L).takeIf { it > 0L } ?: MeshEngine.nodeId().also {
+            prefs.edit().putLong("mesh_node_id", it).apply()
+        }
+    }
     val radar by lazy { RadarScan(this, { n, a, t -> runOnUiThread { addRadar(n, a, t) } }, { m -> runOnUiThread { radarStatus?.text = m } }) }
     val pickImg = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? -> if (uri != null) sendImage(uri) }
 
@@ -216,11 +226,30 @@ class MainActivity : AppCompatActivity() {
     fun showDevices() { deviceList?.removeAllViews(); try { adapter?.bondedDevices?.forEach { d -> deviceList?.addView(btn(this, d.name ?: d.address) { connectDev(d) }, params(this, 40)) } } catch (_: Exception) {} }
     fun startListen() = thread { try { serverSocket = adapter?.listenUsingRfcommWithServiceRecord("NotHING", uuid); runOnUiThread { status?.text = "Waiting BT…" }; val s = serverSocket!!.accept(); btSocket = s; runOnUiThread { status?.text = "BT Connected!" }; readBt(s) } catch (e: Exception) { runOnUiThread { status?.text = "Err: ${e.message}" } } }
     fun connectDev(d: BluetoothDevice) = thread { try { val s = d.createRfcommSocketToServiceRecord(uuid); s.connect(); btSocket = s; runOnUiThread { status?.text = "BT: ${d.name}" }; readBt(s) } catch (e: Exception) { runOnUiThread { status?.text = "Fail: ${e.message}" } } }
-    fun readBt(s: BluetoothSocket) = thread { try { val r = BufferedReader(s.inputStream.bufferedReader()); while (s.isConnected) { val l = r.readLine() ?: break; onLine(l) } } catch (_: Exception) {} }
+    fun readBt(s: BluetoothSocket) = thread {
+        try {
+            while (s.isConnected) {
+                val packet = MeshProtocol.readPacket(s.inputStream) ?: break
+                val plain = MeshEngine.onReceived(this, packet, meshNodeId, s.outputStream) ?: continue
+                val body = plain.toString(Charsets.UTF_8)
+                runOnUiThread { handlePayload(body, false) }
+            }
+        } catch (_: Exception) {
+            runOnUiThread { status?.text = "BT disconnected" }
+        }
+    }
 
     fun sendText(t: String) { if (t.isEmpty()) return; sendRaw("MSG|$t"); addBubble(t, true, true); input?.setText("") }
     fun sendImage(uri: Uri) { val b64 = ImageHelper.toBase64(this, uri) ?: return; val p = "IMG|$b64"; sendRaw(p); addImgBubble(ImageHelper.toBitmap(b64), true, true, p) }
-    fun sendRaw(p: String) = thread { val line = MeshHelper.wrap(p, 2); try { btSocket?.outputStream?.write((line + "\n").toByteArray()); btSocket?.outputStream?.flush(); wifiSocket?.send(line) } catch (_: Exception) {} }
+    fun sendRaw(p: String) = thread {
+        val type = if (p.startsWith("IMG|")) MeshType.IMAGE else MeshType.TEXT
+        val packet = MeshEngine.buildOutgoing(this, meshNodeId, 0L, type, p.toByteArray(Charsets.UTF_8), ttl = 4)
+        val out = try { btSocket?.takeIf { it.isConnected }?.outputStream } catch (_: Exception) { null }
+        MeshEngine.sendOrQueue(this, out, packet)
+        // Wi-Fi Direct currently uses the existing line-based socket helper in Engine.kt.
+        // Keep that transport compatible while Bluetooth uses the binary Mesh protocol.
+        wifiSocket?.send(MeshHelper.wrap(p, 2))
+    }
 
     fun onLine(raw: String) = runOnUiThread {
         val p = MeshHelper.parse(raw)
@@ -280,7 +309,67 @@ class MainActivity : AppCompatActivity() {
         r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44)); setScreen(r)
     }
 
-    fun showMesh() { currentScreen = "mesh"; val r = root(this); r.addView(text(this, "Mesh", 24f, ThemeHelper.mint)); r.addView(text(this, "2-Hop Relay | TTL=2\nLoop Guard: ON", 15f, ThemeHelper.gray)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46)); setScreen(r) }
+    fun showMesh() {
+        currentScreen = "mesh"
+        val r = root(this)
+        r.addView(text(this, "Mesh Network", 24f, ThemeHelper.mint))
+        val node = text(this, "Node ID: $meshNodeId", 13f, ThemeHelper.gray)
+        val pending = text(this, "Pending: ${MeshStoreForward.load(this).size}", 14f, ThemeHelper.gray)
+        val encryption = text(this, "Encryption: ${if (MeshCrypto.isEnabled(this)) "ON" else "OFF"}", 14f, ThemeHelper.gray)
+        r.addView(node, params(this, 38))
+        r.addView(pending, params(this, 34))
+        r.addView(encryption, params(this, 34))
+        r.addView(text(this, "Binary Mesh Protocol | AES-256-GCM | TTL=4 | Loop Guard: ON", 12f, ThemeHelper.gray), params(this, 42))
+        r.addView(btn(this, "Set key") {
+            val field = EditText(this).apply {
+                hint = "Enter shared passphrase"
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                setTextColor(Color.WHITE)
+            }
+            AlertDialog.Builder(this).setTitle("Set Mesh encryption key").setView(field)
+                .setPositiveButton("Save") { _, _ ->
+                    val passphrase = field.text.toString()
+                    if (passphrase.isNotBlank()) {
+                        try {
+                            MeshCrypto.setPassphrase(this, passphrase)
+                            encryption.text = "Encryption: ON"
+                            Toast.makeText(this, "Encryption enabled", Toast.LENGTH_SHORT).show()
+                        } catch (e: Exception) {
+                            Toast.makeText(this, "Key error: ${e.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }.setNegativeButton("Cancel", null).show()
+        }, params(this, 44))
+        r.addView(btn(this, "Disable encryption") {
+            MeshCrypto.clearKey(this)
+            encryption.text = "Encryption: OFF"
+            Toast.makeText(this, "Encryption disabled", Toast.LENGTH_SHORT).show()
+        }, params(this, 44))
+        r.addView(btn(this, "Retry pending") {
+            val socket = try { btSocket?.takeIf { it.isConnected } } catch (_: Exception) { null }
+            if (socket == null) {
+                Toast.makeText(this, "Connect Bluetooth first", Toast.LENGTH_SHORT).show()
+            } else {
+                thread {
+                    var sent = 0
+                    val out = socket.outputStream
+                    MeshStoreForward.load(this).forEach { packet ->
+                        try {
+                            MeshProtocol.writePacket(out, packet)
+                            MeshStoreForward.remove(this, packet.msgId)
+                            sent++
+                        } catch (_: Exception) { return@forEach }
+                    }
+                    runOnUiThread {
+                        pending.text = "Pending: ${MeshStoreForward.load(this).size}"
+                        Toast.makeText(this, "Retried $sent packet(s)", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }, params(this, 44))
+        r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46))
+        setScreen(r)
+    }
     fun showContacts() { currentScreen = "contacts"; val r = root(this); r.addView(text(this, "Contacts", 24f, ThemeHelper.mint)); val saved = prefs.getStringSet("contacts", emptySet())?.toList() ?: emptyList(); r.addView(text(this, if (saved.isEmpty()) "No contacts" else saved.joinToString("\n• ", prefix = "• "), 15f)); r.addView(btn(this, "Add") { val e = EditText(this); e.setTextColor(Color.WHITE); AlertDialog.Builder(this).setTitle("Add").setView(e).setPositiveButton("OK") { _, _ -> val s = prefs.getStringSet("contacts", emptySet())?.toMutableSet() ?: mutableSetOf(); s.add(e.text.toString()); prefs.edit().putStringSet("contacts", s).apply(); showContacts() }.show() }, params(this, 44)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44)); setScreen(r) }
     fun showSettings() { currentScreen = "settings"; val r = root(this); r.addView(text(this, "Settings", 24f, ThemeHelper.mint)); r.addView(btn(this, "English") { setLang("en-US") }, params(this, 46)); r.addView(btn(this, "မြန်မာ") { setLang("my") }, params(this, 46)); r.addView(btn(this, "Sound: ${if (sound.enabled) "ON" else "OFF"}") { sound.enabled = !sound.enabled; prefs.edit().putBoolean("sound_enabled", sound.enabled).apply(); showSettings() }, params(this, 46)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46)); setScreen(r) }
     fun showAbout() { currentScreen = "about"; val r = root(this); r.addView(text(this, "About", 24f, ThemeHelper.mint)); r.addView(text(this, getString(R.string.about_desc) + "\n\n© 2026 JUST NotHING", 15f, ThemeHelper.gray)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46)); setScreen(r) }
