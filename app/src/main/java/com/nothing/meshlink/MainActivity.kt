@@ -673,7 +673,12 @@ class MainActivity : AppCompatActivity() {
             else tr("Ready to discover nearby NotHING users", "အနီးအနား NotHING အသုံးပြုသူများကို ရှာဖွေရန် အသင့်ဖြစ်သည်"), 12f, ThemeHelper.gray)
         screen.addView(radarStatus)
         radarView = RadarView(this).apply {
-            setState(radarScanning, btPeers.any { it.isConnected }, nearbyDevices.size)
+            setState(
+                radarScanning,
+                btPeers.any { it.isConnected },
+                nearbyDevices.size,
+                connectedNearbyName ?: prefs.getString("last_peer_display_name", null)
+            )
             contentDescription = tr("Tap radar to start or stop nearby NotHING discovery", "အနီးအနား NotHING အသုံးပြုသူများကို ရှာဖွေရန် Radar ကိုနှိပ်ပါ")
             setOnClickListener {
                 animate().scaleX(0.985f).scaleY(0.985f).setDuration(90L).withEndAction {
