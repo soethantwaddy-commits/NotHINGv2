@@ -488,11 +488,6 @@ class MainActivity : AppCompatActivity() {
         currentScreen = "chat"
         val r = root(this); r.addView(text(this, getString(R.string.bt_title), 22f, ThemeHelper.mint).apply { typeface = Typeface.DEFAULT_BOLD })
         status = text(this, "Not connected", 13f, ThemeHelper.gray); r.addView(status)
-        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(btn(this, "Listen") { startListen() }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 44), 1f).apply { rightMargin = dp(this@MainActivity, 4) })
-        row1.addView(btn(this, "Find Paired Devices") { showDevices() }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 44), 1f).apply { leftMargin = dp(this@MainActivity, 4) })
-        r.addView(row1)
-        deviceList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; r.addView(deviceList)
         messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         msgScroll = ScrollView(this).apply { addView(messages) }
         r.addView(msgScroll, LinearLayout.LayoutParams(-1, 0, 1f))
