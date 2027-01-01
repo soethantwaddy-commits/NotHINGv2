@@ -161,7 +161,8 @@ class MainActivity : AppCompatActivity() {
         reconnectScheduled = false
         if (::wifiHelper.isInitialized) wifiHelper.unregister()
         radar.stop(adapter)
-        if (hasNearbyPermissions()) nearbyBluetooth.stopAll()
+        nearbyBluetooth.stopAll()
+        if (btPeers.isEmpty()) stopBluetoothListenerIfIdle()
         radarScanning = false
         radarView?.setState(false, btPeers.any { it.isConnected }, nearbyDevices.size)
         super.onPause()
@@ -569,8 +570,16 @@ class MainActivity : AppCompatActivity() {
         if (serverSocket == null) startListen()
     }
 
+    private fun stopBluetoothListenerIfIdle() {
+        if (btPeers.any { it.isConnected }) return
+        val listener = serverSocket
+        serverSocket = null
+        try { listener?.close() } catch (_: Exception) {}
+    }
+
     private fun stopRadarScan() {
         nearbyBluetooth.stopAll()
+        stopBluetoothListenerIfIdle()
         radarScanning = false
         radarView?.setState(false, btPeers.any { it.isConnected }, nearbyDevices.size)
         radarStatus?.text = if (nearbyDevices.isEmpty()) "Radar paused • No users found"
@@ -813,8 +822,11 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
             runOnUiThread {
                 status?.text = "Bluetooth connection failed: ${e.message ?: "unknown"}"
-                val savedAddress = prefs.getString("last_peer_address", null)
-                if (!savedAddress.isNullOrBlank()) scheduleReconnect(savedAddress)
+                val targetAddress = try { device.address } catch (_: Exception) { "" }
+                if (targetAddress.isNotBlank() &&
+                    prefs.getString("last_peer_address", null) == targetAddress) {
+                    scheduleReconnect(targetAddress)
+                }
             }
         }
     }
@@ -831,6 +843,8 @@ class MainActivity : AppCompatActivity() {
                 verifiedPeerNames[address] = identity.displayName
                 prefs.edit().putString("last_peer_address", address).apply()
             }
+            // This is a one-to-one Bluetooth chat; stop accepting additional peers.
+            stopBluetoothListenerIfIdle()
             reconnectAttempts = 0
             reconnectHandler.removeCallbacksAndMessages(null)
             reconnectScheduled = false
