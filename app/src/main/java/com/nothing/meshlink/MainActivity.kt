@@ -654,7 +654,7 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
                     connectedNearbyName = "NotHING User"
                     radarScanning = false
-                    nearbyBluetooth.stopScan()
+                    nearbyBluetooth.stopAll()
                     radarView?.setState(false, true, 1)
                     radarStatus?.text = "Connected • NotHING User"
                     status?.text = "Bluetooth peers connected: ${btPeers.size}"
@@ -683,7 +683,7 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 connectedNearbyName = try { device.name ?: "NotHING User" } catch (_: Exception) { "NotHING User" }
                 radarScanning = false
-                nearbyBluetooth.stopScan()
+                nearbyBluetooth.stopAll()
                 radarView?.setState(false, true, 1)
                 radarStatus?.text = "Connected • ${connectedNearbyName}"
                 status?.text = "Bluetooth connected: ${connectedNearbyName}"
