@@ -821,14 +821,26 @@ class MainActivity : AppCompatActivity() {
     fun showChat() {
         currentScreen = "chat"
         val screen = root(this)
-        screen.addView(text(this, tr("Messages", "မက်ဆေ့ချ်များ"), 22f, ThemeHelper.textPrimary).apply {
+        val peerName = connectedNearbyName
+            ?: prefs.getString("last_peer_display_name", null)
+        screen.addView(text(
+            this,
+            peerName ?: tr("Messages", "မက်ဆေ့ချ်များ"),
+            22f,
+            ThemeHelper.textPrimary
+        ).apply {
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.START
             setPadding(0, 0, 0, dp(this@MainActivity, 6))
         })
-        status = text(this, if (btPeers.any { it.isConnected }) tr("Bluetooth connected", "ဘလူးတုသ် ချိတ်ဆက်ထားသည်") else tr("Not connected", "မချိတ်ဆက်ရသေးပါ"), 12f, ThemeHelper.gray).apply {
-            gravity = Gravity.START
-        }
+        status = text(
+            this,
+            if (btPeers.any { it.isConnected }) tr("Bluetooth connected", "ဘလူးတုသ် ချိတ်ဆက်ထားသည်")
+            else if (peerName != null) tr("Not connected • Conversation saved", "မချိတ်ဆက်ရသေးပါ • စကားပြောမှတ်တမ်း သိမ်းထားသည်")
+            else tr("Not connected", "မချိတ်ဆက်ရသေးပါ"),
+            12f,
+            ThemeHelper.gray
+        ).apply { gravity = Gravity.START }
         screen.addView(status)
         messages = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1059,6 +1071,7 @@ class MainActivity : AppCompatActivity() {
                     .putString("last_peer_address", address)
                     .putString("last_peer_user_id", identity.userId)
                     .putString("last_peer_node_id", identity.nodeId)
+                    .putString("last_peer_display_name", identity.displayName)
                     .apply()
             }
             connectedPeerNodeId = identity.nodeId
