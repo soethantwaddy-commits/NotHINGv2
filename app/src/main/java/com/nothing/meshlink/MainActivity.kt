@@ -372,7 +372,7 @@ class MainActivity : AppCompatActivity() {
         }
         meshStatus.addView(ImageView(this).apply {
             setImageResource(R.drawable.mesh_icon)
-            setColorFilter(ThemeHelper.mint)
+            clearColorFilter()
             contentDescription = "Mesh network"
         }, LinearLayout.LayoutParams(dp(this, 42), dp(this, 42)))
         val statusText = LinearLayout(this).apply {
@@ -419,7 +419,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 card.addView(ImageView(this).apply {
                     setImageResource(tile.first.third)
-                    setColorFilter(ThemeHelper.mint)
+                    clearColorFilter()
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     contentDescription = tile.first.first
                 }, LinearLayout.LayoutParams(dp(this, 34), dp(this, 34)))
