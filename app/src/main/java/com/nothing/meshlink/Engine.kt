@@ -1,5 +1,7 @@
 package com.nothing.meshlink
 
+import com.nothing.meshlink.core.mesh.MeshHelper
+
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.le.ScanCallback
@@ -29,14 +31,7 @@ import android.net.wifi.p2p.*
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
-import javax.crypto.spec.SecretKeySpec
-import javax.crypto.spec.PBEKeySpec
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.SecretKeyFactory
-import javax.crypto.SecretKey
 import javax.crypto.KeyGenerator
-import javax.crypto.Cipher
-import java.security.SecureRandom
 import java.security.KeyStore
 import android.security.keystore.KeyProperties
 import android.security.keystore.KeyGenParameterSpec
@@ -133,66 +128,6 @@ object LocalVault {
             val encrypted = bytes.copyOfRange(12, bytes.size)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
-            String(cipher.doFinal(encrypted), Charsets.UTF_8)
-        } catch (_: Exception) { null }
-    }
-}
-
-object MessageCrypto {
-    private const val KEY_PREF = "mesh_shared_key"
-
-    fun setSharedKey(ctx: Context, passphrase: String): Boolean {
-        if (passphrase.length < 12) return false
-        val encrypted = LocalVault.encrypt(passphrase) ?: return false
-        ctx.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
-            .edit().putString(KEY_PREF, encrypted).apply()
-        return true
-    }
-
-    fun clearSharedKey(ctx: Context) {
-        ctx.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
-            .edit().remove(KEY_PREF).apply()
-    }
-
-    fun isEnabled(ctx: Context): Boolean =
-        !sharedPassphrase(ctx).isNullOrBlank()
-
-    private fun sharedPassphrase(ctx: Context): String? {
-        val stored = ctx.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
-            .getString(KEY_PREF, null) ?: return null
-        return LocalVault.decrypt(stored)
-    }
-
-    private fun deriveKey(passphrase: String, salt: ByteArray): SecretKey {
-        val spec = PBEKeySpec(passphrase.toCharArray(), salt, 150_000, 256)
-        val bytes = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-            .generateSecret(spec).encoded
-        spec.clearPassword()
-        return SecretKeySpec(bytes, "AES")
-    }
-
-    fun encrypt(ctx: Context, plainText: String): String? {
-        val passphrase = sharedPassphrase(ctx) ?: return null
-        return try {
-            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, deriveKey(passphrase, salt))
-            val encrypted = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
-            "ENC1|" + Base64.encodeToString(salt + cipher.iv + encrypted, Base64.NO_WRAP)
-        } catch (_: Exception) { null }
-    }
-
-    fun decrypt(ctx: Context, payload: String): String? {
-        if (!payload.startsWith("ENC1|")) return payload
-        val passphrase = sharedPassphrase(ctx) ?: return null
-        return try {
-            val bytes = Base64.decode(payload.removePrefix("ENC1|"), Base64.DEFAULT)
-            if (bytes.size <= 28) return null
-            val salt = bytes.copyOfRange(0, 16)
-            val iv = bytes.copyOfRange(16, 28)
-            val encrypted = bytes.copyOfRange(28, bytes.size)
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, deriveKey(passphrase, salt), GCMParameterSpec(128, iv))
             String(cipher.doFinal(encrypted), Charsets.UTF_8)
         } catch (_: Exception) { null }
     }
@@ -372,48 +307,6 @@ object ImageHelper {
         val bytes = Base64.decode(b64, Base64.DEFAULT)
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
     } catch (_: Exception) { null }
-}
-
-object MeshHelper {
-    private val seen = LinkedHashSet<String>()
-    private const val ID_KEY = "mesh_node_id"
-
-    fun nodeId(ctx: Context): String {
-        val prefs = ctx.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
-        val saved = prefs.getString(ID_KEY, null)
-        if (!saved.isNullOrBlank()) return saved
-        val created = UUID.randomUUID().toString()
-        prefs.edit().putString(ID_KEY, created).apply()
-        return created
-    }
-
-    fun wrap(body: String, ttl: Int = 4, origin: String = "node", destination: String = "ALL"): String {
-        val safeTtl = ttl.coerceIn(0, 12)
-        return "MESH|${UUID.randomUUID()}|$safeTtl|$origin|$destination|$body"
-    }
-
-    fun parse(raw: String): Array<String>? {
-        val parts = raw.split("|", limit = 6)
-        return if (parts.size == 6 && parts[0] == "MESH") parts.toTypedArray() else null
-    }
-
-    @Synchronized
-    fun fresh(id: String): Boolean {
-        if (id.isBlank() || seen.contains(id)) return false
-        seen.add(id)
-        while (seen.size > 1000) {
-            val oldest = seen.iterator()
-            if (oldest.hasNext()) { oldest.next(); oldest.remove() } else break
-        }
-        return true
-    }
-
-    fun relay(packet: Array<String>): String? {
-        val ttl = packet[2].toIntOrNull() ?: return null
-        if (ttl <= 1) return null
-        return listOf(packet[0], packet[1], (ttl - 1).toString(), packet[3], packet[4], packet[5])
-            .joinToString("|")
-    }
 }
 
 class WifiSocketHelper(private val onLine: (String) -> Unit, private val onSt: (String) -> Unit) {

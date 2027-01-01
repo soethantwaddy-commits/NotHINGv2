@@ -1,5 +1,8 @@
 package com.nothing.meshlink
 
+import com.nothing.meshlink.core.mesh.MeshHelper
+import com.nothing.meshlink.core.security.MessageCrypto
+
 import android.Manifest
 import android.bluetooth.*
 import android.content.Context
@@ -640,10 +643,11 @@ class MainActivity : AppCompatActivity() {
                 }
                 packet[5].startsWith("MSG|") || packet[5].startsWith("MSG64|") || packet[5].startsWith("IMG|") ||
                     packet[5].startsWith("ENC1|") -> {
-                    MeshReceipts.recordIncoming(this, packet[1], packet[3])
-                    acknowledgePacket(packet)
-                    handlePayload(packet[5], false)
-                    if (currentScreen == "chat") flushPendingReadReceipts()
+                    if (handlePayload(packet[5], false)) {
+                        MeshReceipts.recordIncoming(this, packet[1], packet[3])
+                        acknowledgePacket(packet)
+                        if (currentScreen == "chat") flushPendingReadReceipts()
+                    }
                 }
                 packet[5].startsWith("FILE_") -> handlePayload(packet[5], false)
                 else -> handlePayload(packet[5], false)
@@ -654,22 +658,39 @@ class MainActivity : AppCompatActivity() {
         if (forwarded != null && packet[3] != localNodeId) sendPacket(forwarded)
     }
 
-    fun handlePayload(body: String, isMe: Boolean) {
-        val decoded = if (body.startsWith("ENC1|")) {
-            MessageCrypto.decrypt(this, body) ?: run {
-                addBubble("🔒 Encrypted message • configure the same shared key in Settings", false, true)
-                return
+    fun handlePayload(body: String, isMe: Boolean): Boolean {
+        val isMessageContent = body.startsWith("MSG|") ||
+            body.startsWith("MSG64|") || body.startsWith("IMG|")
+        val decoded = when {
+            body.startsWith("ENC1|") -> MessageCrypto.decrypt(this, body) ?: run {
+                addBubble("🔒 Encrypted message rejected • check the shared key in Settings", false, true)
+                return false
             }
-        } else body
-        when {
-            decoded.startsWith("MSG64|") -> addBubble(
-                MessagePayload.decodeText(decoded) ?: "[Invalid message]", isMe, !isMe
-            )
-            decoded.startsWith("MSG|") -> addBubble(decoded.removePrefix("MSG|"), isMe, !isMe)
-            decoded.startsWith("IMG|") -> addImgBubble(
-                ImageHelper.toBitmap(decoded.removePrefix("IMG|")), isMe, !isMe, decoded
-            )
-            decoded.startsWith("FILE_") -> fileTransfer.receive(decoded)
+            MessageCrypto.isEnabled(this) && isMessageContent -> {
+                addBubble("🔒 Unencrypted message rejected • this device requires encrypted messages", false, true)
+                return false
+            }
+            else -> body
+        }
+        return when {
+            decoded.startsWith("MSG64|") -> {
+                val message = MessagePayload.decodeText(decoded) ?: return false
+                addBubble(message, isMe, !isMe)
+                true
+            }
+            decoded.startsWith("MSG|") -> {
+                addBubble(decoded.removePrefix("MSG|"), isMe, !isMe)
+                true
+            }
+            decoded.startsWith("IMG|") -> {
+                addImgBubble(ImageHelper.toBitmap(decoded.removePrefix("IMG|")), isMe, !isMe, decoded)
+                true
+            }
+            decoded.startsWith("FILE_") -> {
+                fileTransfer.receive(decoded)
+                true
+            }
+            else -> false
         }
     }
 
