@@ -71,6 +71,7 @@ class MainActivity : AppCompatActivity() {
     private var appResumed = false
     private var reconnectScheduled = false
     private var reconnectAttempts = 0
+    private var outboxRetryRunnable: Runnable? = null
     private val nearbyBluetooth by lazy {
         NearbyBluetooth(this, { device, _ ->
             runOnUiThread {
@@ -81,7 +82,22 @@ class MainActivity : AppCompatActivity() {
                     radarStatus?.text = "${nearbyDevices.size} NotHING user(s) found"
                 }
             }
-        }, { message -> runOnUiThread { radarStatus?.text = message } })
+        }, { message ->
+            runOnUiThread {
+                radarStatus?.text = message
+                val scanFailed = message.startsWith("Radar scan failed") ||
+                    message == "Bluetooth unavailable" ||
+                    message == "Turn on Bluetooth to scan" ||
+                    message == "BLE scanning unavailable" ||
+                    message == "Bluetooth permission required" ||
+                    message == "Could not start radar scan"
+                if (scanFailed) {
+                    radarScanning = false
+                    nearbyBluetooth.stopAll()
+                    radarView?.setState(false, btPeers.any { it.isConnected }, nearbyDevices.size)
+                }
+            }
+        })
     }
     val history = mutableListOf<Pair<Boolean, String>>()
     lateinit var sound: SoundManager
@@ -150,15 +166,15 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         appResumed = true
         if (::wifiHelper.isInitialized) wifiHelper.register()
-        if (btPeers.none { it.isConnected }) {
-            prefs.getString("last_peer_address", null)?.let { scheduleReconnect(it) }
-        }
+        if (btPeers.any { it.isConnected }) flushOutbox()
+        else prefs.getString("last_peer_address", null)?.let { scheduleReconnect(it) }
     }
 
     override fun onPause() {
         appResumed = false
         reconnectHandler.removeCallbacksAndMessages(null)
         reconnectScheduled = false
+        outboxRetryRunnable = null
         if (::wifiHelper.isInitialized) wifiHelper.unregister()
         radar.stop(adapter)
         nearbyBluetooth.stopAll()
@@ -966,8 +982,24 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun scheduleOutboxRetry() {
+        outboxRetryRunnable?.let { reconnectHandler.removeCallbacks(it) }
+        if (!appResumed || btPeers.none { it.isConnected } || MeshOutbox.pending(this).isEmpty()) {
+            outboxRetryRunnable = null
+            return
+        }
+        val retry = Runnable {
+            outboxRetryRunnable = null
+            if (appResumed && btPeers.any { it.isConnected } && MeshOutbox.pending(this).isNotEmpty()) {
+                flushOutbox()
+            }
+        }
+        outboxRetryRunnable = retry
+        reconnectHandler.postDelayed(retry, 8_000L)
+    }
+
     fun flushOutbox() {
-        if (btPeers.isEmpty() && (wifiSocket?.peerCount() ?: 0) == 0) return
+        if (btPeers.none { it.isConnected } && (wifiSocket?.peerCount() ?: 0) == 0) return
         val pending = MeshOutbox.pending(this)
         pending.forEach { packet ->
             MeshHelper.parse(packet)?.let { MeshHelper.fresh(it[1]) }
@@ -975,6 +1007,10 @@ class MainActivity : AppCompatActivity() {
         }
         if (pending.isNotEmpty()) {
             runOnUiThread { status?.text = "Sending ${pending.size} queued message(s)…" }
+            scheduleOutboxRetry()
+        } else {
+            outboxRetryRunnable?.let { reconnectHandler.removeCallbacks(it) }
+            outboxRetryRunnable = null
         }
         flushPendingReadReceipts()
     }
@@ -1006,7 +1042,12 @@ class MainActivity : AppCompatActivity() {
             when {
                 packet[5].startsWith("ACK|") -> {
                     MeshOutbox.acknowledge(this, packet[5].removePrefix("ACK|"))
-                    status?.text = "Message delivered • ${MeshOutbox.pending(this).size} pending"
+                    val remaining = MeshOutbox.pending(this).size
+                    status?.text = if (remaining == 0) "All messages delivered" else "Message delivered • $remaining pending"
+                    if (remaining == 0) {
+                        outboxRetryRunnable?.let { reconnectHandler.removeCallbacks(it) }
+                        outboxRetryRunnable = null
+                    } else scheduleOutboxRetry()
                 }
                 packet[5].startsWith("READ|") -> {
                     status?.text = "Message read by peer"
