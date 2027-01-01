@@ -77,12 +77,12 @@ class MainActivity : AppCompatActivity() {
                     try { nearbyDevices[device.address] = device } catch (_: SecurityException) {}
                     radarView?.setState(radarScanning, btPeers.any { it.isConnected }, nearbyDevices.size)
                     renderNearbyUsers()
-                    radarStatus?.text = "${nearbyDevices.size} NotHING user(s) found"
+                    radarStatus?.text = tr("${nearbyDevices.size} NotHING user(s) found", "NotHING အသုံးပြုသူ ${nearbyDevices.size} ဦး တွေ့ရှိသည်")
                 }
             }
         }, { message ->
             runOnUiThread {
-                radarStatus?.text = message
+                radarStatus?.text = localizeBluetoothStatus(message)
                 val scanFailed = message.startsWith("Radar scan failed") ||
                     message == "Bluetooth unavailable" ||
                     message == "Turn on Bluetooth to scan" ||
@@ -257,6 +257,20 @@ class MainActivity : AppCompatActivity() {
         prefs.edit().putString("app_lang", l).apply()
         showSettings()
     }
+
+    private fun localizeBluetoothStatus(message: String): String = when (message) {
+        "Visible to nearby NotHING users" -> tr(message, "အနီးအနား NotHING အသုံးပြုသူများက ရှာတွေ့နိုင်သည်")
+        "Bluetooth unavailable" -> tr(message, "Bluetooth မရရှိနိုင်ပါ")
+        "Bluetooth permission required" -> tr(message, "Bluetooth ခွင့်ပြုချက် လိုအပ်သည်")
+        "Turn on Bluetooth to scan" -> tr(message, "ရှာဖွေရန် Bluetooth ဖွင့်ပါ")
+        "BLE scanning unavailable" -> tr(message, "BLE ရှာဖွေမှု မရရှိနိုင်ပါ")
+        "Could not start radar scan" -> tr(message, "Radar ရှာဖွေမှု မစတင်နိုင်ပါ")
+        "Radar paused • No users found" -> tr(message, "Radar ရပ်ထားသည် • အသုံးပြုသူ မတွေ့ပါ")
+        "Searching for NotHING users…" -> tr(message, "NotHING အသုံးပြုသူများကို ရှာဖွေနေသည်…")
+        else -> message
+    }
+
+
     fun checkPerms(includeWifi: Boolean = false) {
         val permissions = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= 31) {
@@ -542,24 +556,24 @@ class MainActivity : AppCompatActivity() {
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(btn(this, "●") { showProfile() }, LinearLayout.LayoutParams(dp(this, 42), dp(this, 42)))
         screen.addView(header)
-        screen.addView(text(this, "NEARBY RADAR", 12f, ThemeHelper.gray).apply {
+        screen.addView(text(this, tr("NEARBY RADAR", "အနီးအနား Radar"), 12f, ThemeHelper.gray).apply {
             typeface = Typeface.DEFAULT_BOLD
             letterSpacing = 0.18f
             setPadding(0, dp(this@MainActivity, 5), 0, dp(this@MainActivity, 2))
         })
         radarStatus = text(this,
-            if (btPeers.any { it.isConnected }) "Connected • ${connectedNearbyName ?: "NotHING user"}"
-            else "Ready to discover nearby NotHING users", 12f, ThemeHelper.gray)
+            if (btPeers.any { it.isConnected }) tr("Connected • ${connectedNearbyName ?: "NotHING user"}", "ချိတ်ဆက်ထားသည် • ${connectedNearbyName ?: "NotHING user"}")
+            else tr("Ready to discover nearby NotHING users", "အနီးအနား NotHING အသုံးပြုသူများကို ရှာဖွေရန် အသင့်ဖြစ်သည်"), 12f, ThemeHelper.gray)
         screen.addView(radarStatus)
         radarView = RadarView(this).apply {
             setState(false, btPeers.any { it.isConnected }, nearbyDevices.size)
-            contentDescription = "Tap radar to start or stop nearby NotHING discovery"
+            contentDescription = tr("Tap radar to start or stop nearby NotHING discovery", "အနီးအနား NotHING အသုံးပြုသူများကို ရှာဖွေရန် Radar ကိုနှိပ်ပါ")
             setOnClickListener {
                 animate().scaleX(0.985f).scaleY(0.985f).setDuration(90L).withEndAction {
                     animate().scaleX(1f).scaleY(1f).setDuration(110L).start()
                 }.start()
                 if (btPeers.any { it.isConnected }) {
-                    Toast.makeText(this@MainActivity, "Already connected", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, tr("Already connected", "ချိတ်ဆက်ပြီးဖြစ်သည်"), Toast.LENGTH_SHORT).show()
                 } else if (radarScanning) stopRadarScan() else startRadarScan()
             }
         }
@@ -570,7 +584,7 @@ class MainActivity : AppCompatActivity() {
         renderNearbyUsers()
         screen.addView(ScrollView(this).apply { addView(radarUsers) },
             LinearLayout.LayoutParams(-1, dp(this, 76)))
-        screen.addView(text(this, "Tap the radar to discover • Tap again to stop", 11f, ThemeHelper.gray))
+        screen.addView(text(this, tr("Tap the radar to discover • Tap again to stop", "ရှာဖွေရန် Radar ကိုနှိပ်ပါ • ရပ်ရန် ထပ်နှိပ်ပါ"), 11f, ThemeHelper.gray))
         addBottomNavigation(screen, "home")
         setScreen(screen)
     }
@@ -600,7 +614,7 @@ class MainActivity : AppCompatActivity() {
     private fun startRadarScan() {
         if (btPeers.any { it.isConnected }) return
         if (!hasNearbyPermissions()) {
-            radarStatus?.text = "Bluetooth permission is required to search"
+            radarStatus?.text = tr("Bluetooth permission is required to search", "ရှာဖွေရန် Bluetooth ခွင့်ပြုချက် လိုအပ်သည်")
             requestNearbyPermissions()
             return
         }
@@ -608,7 +622,7 @@ class MainActivity : AppCompatActivity() {
         renderNearbyUsers()
         radarScanning = true
         radarView?.setState(true, false, 0)
-        radarStatus?.text = "Searching for NotHING users…"
+        radarStatus?.text = tr("Searching for NotHING users…", "NotHING အသုံးပြုသူများကို ရှာဖွေနေသည်…")
         prefs.getString("last_peer_address", null)?.let { scheduleReconnect(it) }
         if (prefs.getBoolean("nearby_visible_enabled", true)) nearbyBluetooth.startAdvertising()
         nearbyBluetooth.startScan()
@@ -630,15 +644,15 @@ class MainActivity : AppCompatActivity() {
         stopBluetoothListenerIfIdle()
         radarScanning = false
         radarView?.setState(false, btPeers.any { it.isConnected }, nearbyDevices.size)
-        radarStatus?.text = if (nearbyDevices.isEmpty()) "Radar paused • No users found"
-            else "${nearbyDevices.size} NotHING user(s) found"
+        radarStatus?.text = if (nearbyDevices.isEmpty()) tr("Radar paused • No users found", "Radar ရပ်ထားသည် • အသုံးပြုသူ မတွေ့ပါ")
+            else tr("${nearbyDevices.size} NotHING user(s) found", "NotHING အသုံးပြုသူ ${nearbyDevices.size} ဦး တွေ့ရှိသည်")
     }
 
     private fun renderNearbyUsers() {
         val list = radarUsers ?: return
         list.removeAllViews()
         nearbyDevices.values.forEach { device ->
-            list.addView(btn(this, "NotHING user  •  Connect") { connectNearbyDevice(device) },
+            list.addView(btn(this, tr("NotHING user  •  Connect", "NotHING အသုံးပြုသူ • ချိတ်ဆက်ရန်")) { connectNearbyDevice(device) },
                 LinearLayout.LayoutParams(-1, dp(this, 38)).apply {
                     bottomMargin = dp(this@MainActivity, 3)
                 })
@@ -653,7 +667,7 @@ class MainActivity : AppCompatActivity() {
                 pendingBondAddress = device.address
                 val started = device.createBond()
                 if (!started) pendingBondAddress = null
-                radarStatus?.text = if (started) "Confirm Bluetooth pairing…" else "Could not start pairing"
+                radarStatus?.text = if (started) tr("Confirm Bluetooth pairing…", "Bluetooth Pairing ကို အတည်ပြုပါ…") else tr("Could not start pairing", "Pairing မစတင်နိုင်ပါ")
             }
         } catch (_: SecurityException) {
             requestNearbyPermissions()
@@ -836,7 +850,7 @@ class MainActivity : AppCompatActivity() {
                     radarScanning = false
                     nearbyBluetooth.stopAll()
                     radarView?.setState(false, true, 1)
-                    radarStatus?.text = "Verifying NotHING user…"
+                    radarStatus?.text = tr("Verifying NotHING user…", "NotHING အသုံးပြုသူကို စစ်ဆေးနေသည်…")
                     status?.text = "Bluetooth connection established • Verifying app"
                 }
                 readBt(socket)
@@ -903,8 +917,8 @@ class MainActivity : AppCompatActivity() {
             reconnectScheduled = false
             runOnUiThread {
                 connectedNearbyName = identity.displayName
-                radarStatus?.text = "Connected • ${identity.displayName}"
-                status?.text = "Bluetooth connected • ${identity.displayName}"
+                radarStatus?.text = tr("Connected • ${identity.displayName}", "ချိတ်ဆက်ထားသည် • ${identity.displayName}")
+                status?.text = tr("Bluetooth connected • ${identity.displayName}", "Bluetooth ချိတ်ဆက်ထားသည် • ${identity.displayName}")
             }
             if (!appResumed) notificationHelper.showConnection(identity.displayName)
             flushOutbox()
@@ -929,8 +943,8 @@ class MainActivity : AppCompatActivity() {
                 if (btPeers.isEmpty()) {
                     connectedNearbyName = null
                     radarView?.setState(false, false, nearbyDevices.size)
-                    if (currentScreen == "home") radarStatus?.text = "Disconnected • Tap radar to search again"
-                    if (currentScreen == "chat") status?.text = "Bluetooth disconnected"
+                    if (currentScreen == "home") radarStatus?.text = tr("Disconnected • Tap radar to search again", "ချိတ်ဆက်မှု ပြတ်တောက်သည် • ပြန်ရှာရန် Radar ကိုနှိပ်ပါ")
+                    if (currentScreen == "chat") status?.text = tr("Bluetooth disconnected", "Bluetooth ချိတ်ဆက်မှု ပြတ်တောက်သွားသည်")
                     val saved = prefs.getString("last_peer_address", null)
                     if (!saved.isNullOrBlank() && saved == address) scheduleReconnect(saved)
                 } else if (currentScreen == "chat") {
