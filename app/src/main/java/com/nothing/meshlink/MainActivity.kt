@@ -379,6 +379,344 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    fun showWelcome() {
+        currentScreen = "welcome"
+        val root = FrameLayout(this).apply { setBackgroundColor(ThemeHelper.dark) }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(this@MainActivity, 28), dp(this@MainActivity, 24),
+                dp(this@MainActivity, 28), dp(this@MainActivity, 24))
+        }
+
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        val welcomeLogo = ImageView(this).apply {
+            setImageResource(R.drawable.app_icon)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "NotHING MeshLink"
+            alpha = 0f
+        }
+        brand.addView(welcomeLogo, LinearLayout.LayoutParams(dp(this, 76), dp(this, 76)).apply {
+            bottomMargin = dp(this@MainActivity, 8)
+        })
+        welcomeLogo.animate().alpha(1f).setDuration(700L).start()
+
+        val brandName = text(this, "NotHING", 27f, ThemeHelper.mint).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            alpha = 0f
+            translationY = dp(this@MainActivity, 10).toFloat()
+        }
+        val separator = text(this, "×", 18f, ThemeHelper.textPrimary).apply {
+            gravity = Gravity.CENTER
+            alpha = 0f
+        }
+        val creator = text(this, "SoE tHant WADDY", 21f, ThemeHelper.textPrimary).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            alpha = 0f
+            translationY = dp(this@MainActivity, 10).toFloat()
+        }
+        brand.addView(brandName)
+        brand.addView(separator)
+        brand.addView(creator)
+        content.addView(brand, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(this@MainActivity, 28)
+        })
+        brandName.animate().alpha(1f).translationY(0f).setDuration(650L).start()
+        separator.animate().alpha(1f).setStartDelay(180L).setDuration(500L).start()
+        creator.animate().alpha(1f).translationY(0f).setStartDelay(320L).setDuration(650L).start()
+
+        val progressLabel = text(this, "0%", 12f, ThemeHelper.mint).apply {
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            progressTintList = android.content.res.ColorStateList.valueOf(ThemeHelper.mint)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(ThemeHelper.panel)
+        }
+        content.addView(progressLabel, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(this@MainActivity, 7)
+        })
+        content.addView(progress, LinearLayout.LayoutParams(-1, dp(this, 5)).apply {
+            bottomMargin = dp(this@MainActivity, 22)
+        })
+
+        val policyRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val termsLink = text(this, "Terms & Conditions", 11f, ThemeHelper.gray).apply {
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Terms & Conditions")
+                    .setMessage("NotHING MeshLink is an offline communication app. You are responsible for the content you send and for obtaining permission before sharing another person's content. Do not use the app to harass, threaten, deceive, or distribute unlawful content. Connections depend on device compatibility, radio range, Android permissions, and network conditions. Delivery is not guaranteed. Use the app lawfully and respectfully.")
+                    .setPositiveButton("Close", null).show()
+            }
+        }
+        val policyDivider = text(this, "  •  ", 10f, ThemeHelper.gray)
+        val privacyLink = text(this, "Privacy Policy", 11f, ThemeHelper.gray).apply {
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Privacy Policy")
+                    .setMessage("The app is designed for direct device-to-device communication. It does not require an account to use its local Bluetooth and Wi-Fi Direct features. Chat history, contacts, settings, and pending message data are stored locally on this device. Android system permissions are used for related app features. Local app data is protected using Android Keystore-backed encryption. Optional shared-key encryption protects text and image messages when enabled; file and voice-note transfers are not protected by that shared key.")
+                    .setPositiveButton("Close", null).show()
+            }
+        }
+        policyRow.addView(termsLink)
+        policyRow.addView(policyDivider)
+        policyRow.addView(privacyLink)
+        content.addView(policyRow)
+
+        val accepted = CheckBox(this).apply {
+            text = "I have read all & I accept"
+            textSize = 11f
+            setTextColor(ThemeHelper.gray)
+            gravity = Gravity.CENTER
+            buttonTintList = android.content.res.ColorStateList.valueOf(ThemeHelper.mint)
+            setPadding(0, dp(this@MainActivity, 8), 0, 0)
+        }
+        content.addView(accepted, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(this@MainActivity, 5)
+        })
+        accepted.setOnCheckedChangeListener { _, checked ->
+            if (!checked) return@setOnCheckedChangeListener
+            accepted.isEnabled = false
+            prefs.edit().putBoolean("policies_accepted", true).apply()
+            sound.click()
+            val animator = android.animation.ValueAnimator.ofInt(0, 100).apply {
+                duration = 1500L
+                interpolator = android.view.animation.DecelerateInterpolator()
+                addUpdateListener { value ->
+                    val percent = value.animatedValue as Int
+                    progress.progress = percent
+                    progressLabel.text = "$percent%"
+                }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        showMainMenu()
+                    }
+                })
+            }
+            animator.start()
+        }
+
+        root.addView(content, FrameLayout.LayoutParams(-1, -1))
+        setScreen(root)
+    }
+
+    fun showPolicies() {
+        showWelcome()
+    }
+
+    private fun addBottomNavigation(target: LinearLayout, selected: String) {
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(ThemeHelper.panel)
+                cornerRadius = dp(this@MainActivity, 18).toFloat()
+                setStroke(dp(this@MainActivity, 1), ThemeHelper.border)
+            }
+            setPadding(dp(this@MainActivity, 4), dp(this@MainActivity, 5),
+                dp(this@MainActivity, 4), dp(this@MainActivity, 5))
+        }
+        val entries = listOf(
+            Triple("home", "⌂", tr("Home", "ပင်မ")),
+            Triple("chats", "▤", tr("Chats", "စာများ")),
+            Triple("profile", "●", tr("Profile", "ကိုယ်ရေး")),
+            Triple("settings", "⚙", tr("Settings", "ဆက်တင်များ"))
+        )
+        entries.forEach { (key, glyph, label) ->
+            val active = selected == key
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    if (!active) {
+                        sound.click()
+                        if (currentScreen == "home" && radarScanning) stopRadarScan()
+                        when (key) {
+                            "home" -> showDashboard()
+                            "chats" -> showChat()
+                            "profile" -> showProfile()
+                            "settings" -> showSettings()
+                        }
+                    }
+                }
+            }
+            item.addView(text(this, glyph, 21f, if (active) ThemeHelper.textPrimary else ThemeHelper.gray))
+            item.addView(text(this, label, 10f, if (active) ThemeHelper.textPrimary else ThemeHelper.gray).apply {
+                typeface = if (active) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            })
+            bar.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+        target.addView(bar, LinearLayout.LayoutParams(-1, dp(this, 58)).apply {
+            topMargin = dp(this@MainActivity, 8)
+        })
+    }
+
+    fun showMainMenu() = showDashboard()
+
+    fun showDashboard() {
+        currentScreen = "home"
+        val screen = root(this)
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(this@MainActivity, 2), dp(this@MainActivity, 2),
+                dp(this@MainActivity, 2), dp(this@MainActivity, 8))
+        }
+        header.addView(ImageView(this).apply {
+            setImageResource(R.drawable.app_icon)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "NotHING"
+        }, LinearLayout.LayoutParams(dp(this, 42), dp(this, 42)))
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(this@MainActivity, 8), 0, 0, 0)
+        }
+        brand.addView(text(this, "NotHING", 20f, ThemeHelper.textPrimary).apply {
+            gravity = Gravity.START
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        brand.addView(text(this, "MeshLink", 10f, ThemeHelper.gray).apply { gravity = Gravity.START })
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(btn(this, "●") { showProfile() }, LinearLayout.LayoutParams(dp(this, 42), dp(this, 42)))
+        screen.addView(header)
+        screen.addView(text(this, tr("NEARBY RADAR", "အနီးအနား Radar"), 12f, ThemeHelper.gray).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.18f
+            setPadding(0, dp(this@MainActivity, 5), 0, dp(this@MainActivity, 2))
+        })
+        radarStatus = text(this,
+            if (btPeers.any { it.isConnected }) tr("Connected • ${connectedNearbyName ?: "NotHING user"}", "ချိတ်ဆက်ထားသည် • ${connectedNearbyName ?: "NotHING user"}")
+            else tr("Ready to discover nearby NotHING users", "အနီးအနား NotHING အသုံးပြုသူများကို ရှာဖွေရန် အသင့်ဖြစ်သည်"), 12f, ThemeHelper.gray)
+        screen.addView(radarStatus)
+        radarView = RadarView(this).apply {
+            setState(false, btPeers.any { it.isConnected }, nearbyDevices.size)
+            contentDescription = tr("Tap radar to start or stop nearby NotHING discovery", "အနီးအနား NotHING အသုံးပြုသူများကို ရှာဖွေရန် Radar ကိုနှိပ်ပါ")
+            setOnClickListener {
+                animate().scaleX(0.985f).scaleY(0.985f).setDuration(90L).withEndAction {
+                    animate().scaleX(1f).scaleY(1f).setDuration(110L).start()
+                }.start()
+                if (btPeers.any { it.isConnected }) {
+                    Toast.makeText(this@MainActivity, tr("Already connected", "ချိတ်ဆက်ပြီးဖြစ်သည်"), Toast.LENGTH_SHORT).show()
+                } else if (radarScanning) stopRadarScan() else startRadarScan()
+            }
+        }
+        screen.addView(radarView, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+            topMargin = dp(this@MainActivity, 4)
+        })
+        radarUsers = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        renderNearbyUsers()
+        screen.addView(ScrollView(this).apply { addView(radarUsers) },
+            LinearLayout.LayoutParams(-1, dp(this, 76)))
+        screen.addView(text(this, tr("Tap the radar to discover • Tap again to stop", "ရှာဖွေရန် Radar ကိုနှိပ်ပါ • ရပ်ရန် ထပ်နှိပ်ပါ"), 11f, ThemeHelper.gray))
+        addBottomNavigation(screen, "home")
+        setScreen(screen)
+    }
+
+    private fun hasNearbyPermissions(): Boolean =
+        if (Build.VERSION.SDK_INT >= 31) {
+            checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED &&
+                checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED &&
+                (!prefs.getBoolean("nearby_visible_enabled", true) ||
+                    checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED)
+        } else checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun requestNearbyPermissions() {
+        val needed = if (Build.VERSION.SDK_INT >= 31) {
+            buildList {
+                add(Manifest.permission.BLUETOOTH_SCAN)
+                add(Manifest.permission.BLUETOOTH_CONNECT)
+                if (prefs.getBoolean("nearby_visible_enabled", true)) {
+                    add(Manifest.permission.BLUETOOTH_ADVERTISE)
+                }
+            }
+        } else listOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        val missing = needed.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 102)
+    }
+
+    private fun startRadarScan() {
+        if (btPeers.any { it.isConnected }) return
+        if (!hasNearbyPermissions()) {
+            radarStatus?.text = tr("Bluetooth permission is required to search", "ရှာဖွေရန် Bluetooth ခွင့်ပြုချက် လိုအပ်သည်")
+            requestNearbyPermissions()
+            return
+        }
+        nearbyDevices.clear()
+        renderNearbyUsers()
+        radarScanning = true
+        radarView?.setState(true, false, 0)
+        radarStatus?.text = tr("Searching for NotHING users…", "NotHING အသုံးပြုသူများကို ရှာဖွေနေသည်…")
+        prefs.getString("last_peer_address", null)?.let { scheduleReconnect(it) }
+        if (prefs.getBoolean("nearby_visible_enabled", true)) nearbyBluetooth.startAdvertising()
+        nearbyBluetooth.startScan()
+        if (serverSocket == null) startListen()
+    }
+
+    private fun stopBluetoothListener() {
+        val listener = serverSocket
+        serverSocket = null
+        try { listener?.close() } catch (_: Exception) {}
+    }
+
+    private fun stopBluetoothListenerIfIdle() {
+        if (btPeers.none { it.isConnected }) stopBluetoothListener()
+    }
+
+    private fun stopRadarScan() {
+        nearbyBluetooth.stopAll()
+        stopBluetoothListenerIfIdle()
+        radarScanning = false
+        radarView?.setState(false, btPeers.any { it.isConnected }, nearbyDevices.size)
+        radarStatus?.text = if (nearbyDevices.isEmpty()) tr("Radar paused • No users found", "Radar ရပ်ထားသည် • အသုံးပြုသူ မတွေ့ပါ")
+            else tr("${nearbyDevices.size} NotHING user(s) found", "NotHING အသုံးပြုသူ ${nearbyDevices.size} ဦး တွေ့ရှိသည်")
+    }
+
+    private fun renderNearbyUsers() {
+        val list = radarUsers ?: return
+        list.removeAllViews()
+        nearbyDevices.values.forEach { device ->
+            list.addView(btn(this, tr("NotHING user  •  Connect", "NotHING အသုံးပြုသူ • ချိတ်ဆက်ရန်")) { connectNearbyDevice(device) },
+                LinearLayout.LayoutParams(-1, dp(this, 38)).apply {
+                    bottomMargin = dp(this@MainActivity, 3)
+                })
+        }
+    }
+
+    private fun connectNearbyDevice(device: BluetoothDevice) {
+        try {
+            reconnectRunnable?.let { reconnectHandler.removeCallbacks(it) }
+            reconnectRunnable = null
+            reconnectScheduled = false
+            reconnectAttempts = 0
+            if (device.bondState == BluetoothDevice.BOND_BONDED) connectDev(device)
+            else {
+                pendingBondAddress = device.address
+                val started = device.createBond()
+                if (!started) pendingBondAddress = null
+                radarStatus?.text = if (started) tr("Confirm Bluetooth pairing…", "Bluetooth Pairing ကို အတည်ပြုပါ…") else tr("Could not start pairing", "Pairing မစတင်နိုင်ပါ")
+            }
+        } catch (_: SecurityException) {
+            requestNearbyPermissions()
+        }
+    }
+
     fun showProfile() {
         currentScreen = "profile"
         val screen = root(this)
