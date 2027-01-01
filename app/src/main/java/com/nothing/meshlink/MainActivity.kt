@@ -384,6 +384,30 @@ class MainActivity : AppCompatActivity() {
             else tr("${nearbyDevices.size} NotHING user(s) found", "NotHING အသုံးပြုသူ ${nearbyDevices.size} ဦး တွေ့ရှိသည်")
     }
 
+    private fun disconnectPeer() {
+        reconnectRunnable?.let { reconnectHandler.removeCallbacks(it) }
+        reconnectRunnable = null
+        reconnectScheduled = false
+        reconnectAttempts = 0
+        outboxRetryRunnable?.let { reconnectHandler.removeCallbacks(it) }
+        outboxRetryRunnable = null
+        prefs.edit().remove("last_peer_address").apply()
+        radarScanning = false
+        nearbyBluetooth.stopAll()
+        stopBluetoothListener()
+        stopBluetoothForegroundService()
+        btPeers.toList().forEach { try { it.close() } catch (_: Exception) {} }
+        btPeers.clear()
+        verifiedPeerNames.clear()
+        connectedPeerNodeId = null
+        connectedNearbyName = null
+        nearbyDevices.clear()
+        radarUsers?.removeAllViews()
+        radarView?.setState(false, false, 0, null)
+        radarStatus?.text = tr("Disconnected • Tap Radar to search again", "ချိတ်ဆက်မှု ဖြုတ်ပြီး • ပြန်ရှာရန် Radar ကိုနှိပ်ပါ")
+        status?.text = tr("Bluetooth disconnected", "Bluetooth ချိတ်ဆက်မှု ဖြုတ်ပြီး")
+    }
+
     private fun renderNearbyUsers() {
         val list = radarUsers ?: return
         list.removeAllViews()
@@ -656,7 +680,12 @@ class MainActivity : AppCompatActivity() {
                     animate().scaleX(1f).scaleY(1f).setDuration(110L).start()
                 }.start()
                 if (btPeers.any { it.isConnected }) {
-                    Toast.makeText(this@MainActivity, tr("Already connected", "ချိတ်ဆက်ပြီးဖြစ်သည်"), Toast.LENGTH_SHORT).show()
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle(tr("Disconnect from peer?", "တစ်ဖက်အသုံးပြုသူနှင့် ချိတ်ဆက်မှု ဖြုတ်မလား။"))
+                        .setMessage(connectedNearbyName ?: tr("Connected NotHING user", "ချိတ်ဆက်ထားသော NotHING အသုံးပြုသူ"))
+                        .setNegativeButton(tr("Cancel", "မလုပ်တော့ပါ"), null)
+                        .setPositiveButton(tr("Disconnect", "ချိတ်ဆက်မှု ဖြုတ်ရန်")) { _, _ -> disconnectPeer() }
+                        .show()
                 } else if (radarScanning) stopRadarScan() else startRadarScan()
             }
         }
