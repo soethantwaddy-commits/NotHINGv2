@@ -122,15 +122,18 @@ class MainActivity : AppCompatActivity() {
             else Toast.makeText(this, "Microphone permission is required for voice notes", Toast.LENGTH_LONG).show()
         } else if (requestCode == 102) {
             if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
-                nearbyBluetooth.startAdvertising()
-            } else radarStatus?.text = "Bluetooth permission is needed for nearby discovery"
+                startRadarScan()
+            } else {
+                radarScanning = false
+                radarView?.setState(false, btPeers.any { it.isConnected }, nearbyDevices.size)
+                radarStatus?.text = "Bluetooth permission is needed to search nearby users"
+            }
         }
     }
 
     override fun onResume() {
         super.onResume()
         if (::wifiHelper.isInitialized) wifiHelper.register()
-        if (hasNearbyPermissions()) nearbyBluetooth.startAdvertising()
     }
 
     override fun onPause() {
@@ -459,7 +462,6 @@ class MainActivity : AppCompatActivity() {
         screen.addView(text(this, "Tap the radar to discover • Tap again to stop", 11f, ThemeHelper.gray))
         addBottomNavigation(screen, "home")
         setScreen(screen)
-        if (hasNearbyPermissions()) nearbyBluetooth.startAdvertising() else requestNearbyPermissions()
     }
 
     private fun hasNearbyPermissions(): Boolean =
@@ -481,8 +483,8 @@ class MainActivity : AppCompatActivity() {
     private fun startRadarScan() {
         if (btPeers.any { it.isConnected }) return
         if (!hasNearbyPermissions()) {
+            radarStatus?.text = "Bluetooth permission is required to search"
             requestNearbyPermissions()
-            radarStatus?.text = "Allow Bluetooth permissions, then tap radar again"
             return
         }
         nearbyDevices.clear()
@@ -496,7 +498,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun stopRadarScan() {
-        nearbyBluetooth.stopScan()
+        nearbyBluetooth.stopAll()
         radarScanning = false
         radarView?.setState(false, btPeers.any { it.isConnected }, nearbyDevices.size)
         radarStatus?.text = if (nearbyDevices.isEmpty()) "Radar paused • No users found"
@@ -561,52 +563,77 @@ class MainActivity : AppCompatActivity() {
 
     fun showChat() {
         currentScreen = "chat"
-        val r = root(this); r.addView(text(this, getString(R.string.bt_title), 22f, ThemeHelper.mint).apply { typeface = Typeface.DEFAULT_BOLD })
-        status = text(this, "Not connected", 13f, ThemeHelper.gray); r.addView(status)
-        messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        msgScroll = ScrollView(this).apply { addView(messages) }
-        r.addView(msgScroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        messages?.removeAllViews()
-        history.forEach { (m, t) -> if (t.startsWith("IMG|")) addImgBubble(ImageHelper.toBitmap(t.removePrefix("IMG|")), m, false, t) else addBubble(t, m, false) }
-        msgScroll?.post { msgScroll?.fullScroll(ScrollView.FOCUS_DOWN) }
-        val inRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        input = EditText(this).apply {
-            hint = getString(R.string.bt_hint); textSize = 15f; setTextColor(Color.WHITE); setHintTextColor(ThemeHelper.gray)
-            background = GradientDrawable().apply { setColor(ThemeHelper.panel); cornerRadius = dp(this@MainActivity, 12).toFloat(); setStroke(dp(this@MainActivity, 1), ThemeHelper.mint) }
-        }
-        inRow.addView(input, LinearLayout.LayoutParams(0, dp(this, 44), 1f).apply { rightMargin = dp(this@MainActivity, 4) })
-        inRow.addView(Button(this).apply {
-            text = "➤"; textSize = 18f; setTextColor(ThemeHelper.dark)
-            background = GradientDrawable().apply { setColor(ThemeHelper.mint); cornerRadius = dp(this@MainActivity, 12).toFloat() }
-            setOnClickListener { sendText(input?.text.toString().trim()) }
-        }, LinearLayout.LayoutParams(dp(this, 48), dp(this, 44)))
-        r.addView(inRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(this@MainActivity, 4) })
-        val aRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        aRow.addView(btn(this, "📷 Image") { pickImg.launch("image/*") },
-            LinearLayout.LayoutParams(0, dp(this@MainActivity, 42), 1f).apply { rightMargin = dp(this@MainActivity, 3) })
-        aRow.addView(btn(this, "File") { pickFile.launch("*/*") },
-            LinearLayout.LayoutParams(0, dp(this@MainActivity, 42), 1f).apply {
-                marginStart = dp(this@MainActivity, 3); marginEnd = dp(this@MainActivity, 3)
-            })
-        voiceButton = btn(this, "Voice") { toggleVoiceNote() }
-        aRow.addView(voiceButton, LinearLayout.LayoutParams(0, dp(this@MainActivity, 42), 1f).apply {
-            marginStart = dp(this@MainActivity, 3); marginEnd = dp(this@MainActivity, 3)
+        val screen = root(this)
+        screen.addView(text(this, "Messages", 22f, Color.WHITE).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.START
+            setPadding(0, 0, 0, dp(this@MainActivity, 6))
         })
-        aRow.addView(btn(this, "Search") { searchMessages() },
-            LinearLayout.LayoutParams(0, dp(this@MainActivity, 42), 1f).apply {
-                marginStart = dp(this@MainActivity, 3); marginEnd = dp(this@MainActivity, 3)
-            })
-        aRow.addView(btn(this, "Clear") {
-            AlertDialog.Builder(this).setTitle("Clear chat history")
-                .setMessage("Delete the saved messages on this device?")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Clear") { _, _ ->
-                    messages?.removeAllViews(); history.clear(); ChatStorage.clear(this)
-                }.show()
-        }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 42), 1f).apply { marginStart = dp(this@MainActivity, 3) })
-        r.addView(aRow)
-        addBottomNavigation(r, "chats")
-        setScreen(r); checkPerms(false); flushPendingReadReceipts()
+        status = text(this, if (btPeers.any { it.isConnected }) "Bluetooth connected" else "Not connected", 12f, ThemeHelper.gray).apply {
+            gravity = Gravity.START
+        }
+        screen.addView(status)
+        messages = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(this@MainActivity, 2), dp(this@MainActivity, 8),
+                dp(this@MainActivity, 2), dp(this@MainActivity, 8))
+        }
+        msgScroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(messages)
+        }
+        screen.addView(msgScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        history.forEach { (me, value) -> addBubble(value, me, false) }
+        msgScroll?.post { msgScroll?.fullScroll(ScrollView.FOCUS_DOWN) }
+
+        val inputRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        input = EditText(this).apply {
+            hint = "Write a message…"
+            textSize = 15f
+            maxLines = 4
+            setTextColor(Color.WHITE)
+            setHintTextColor(ThemeHelper.gray)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            background = GradientDrawable().apply {
+                setColor(ThemeHelper.panel)
+                cornerRadius = dp(this@MainActivity, 14).toFloat()
+                setStroke(dp(this@MainActivity, 1), Color.rgb(75, 75, 75))
+            }
+            setPadding(dp(this@MainActivity, 12), dp(this@MainActivity, 8),
+                dp(this@MainActivity, 12), dp(this@MainActivity, 8))
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) {
+                    sendText(text.toString().trim())
+                    true
+                } else false
+            }
+        }
+        inputRow.addView(input, LinearLayout.LayoutParams(0, -2, 1f).apply {
+            rightMargin = dp(this@MainActivity, 6)
+        })
+        inputRow.addView(Button(this).apply {
+            text = "➤"
+            textSize = 18f
+            isAllCaps = false
+            setTextColor(Color.BLACK)
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(this@MainActivity, 14).toFloat()
+            }
+            setOnClickListener { sendText(input?.text.toString().trim()) }
+        }, LinearLayout.LayoutParams(dp(this, 48), dp(this, 48)))
+        screen.addView(inputRow, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(this@MainActivity, 8)
+            bottomMargin = dp(this@MainActivity, 2)
+        })
+        addBottomNavigation(screen, "chats")
+        setScreen(screen)
+        flushPendingReadReceipts()
     }
 
     fun showDevices() { deviceList?.removeAllViews(); try { adapter?.bondedDevices?.forEach { d -> deviceList?.addView(btn(this, d.name ?: d.address) { connectDev(d) }, params(this, 40)) } } catch (_: Exception) {} }
@@ -1180,6 +1207,7 @@ Offline communication project.""",
                     }.show()
             }, params(this, 46))
         }
+        root.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
         addBottomNavigation(root, "settings")
         setScreen(root)
     }
