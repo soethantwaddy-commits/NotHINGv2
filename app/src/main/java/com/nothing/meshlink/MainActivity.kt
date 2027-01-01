@@ -716,13 +716,15 @@ class MainActivity : AppCompatActivity() {
         screen.addView(radarView, LinearLayout.LayoutParams(-1, 0, 1f).apply {
             topMargin = dp(this@MainActivity, 4)
         })
-        radarUsers = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        radarUserScroll = ScrollView(this).apply {
-            addView(radarUsers)
+        val userList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        radarUsers = userList
+        val userScroll = ScrollView(this).apply {
+            addView(userList)
             visibility = if (nearbyDevices.isEmpty()) View.GONE else View.VISIBLE
         }
+        radarUserScroll = userScroll
         renderNearbyUsers()
-        screen.addView(radarUserScroll, LinearLayout.LayoutParams(-1, dp(this, 76)))
+        screen.addView(userScroll, LinearLayout.LayoutParams(-1, dp(this, 76)))
         screen.addView(text(this, tr("Tap to discover • Tap again to stop • Tap connected Radar to disconnect", "ရှာဖွေရန်နှိပ်ပါ • ရပ်ရန်ထပ်နှိပ်ပါ • ချိတ်ဆက်ထားပါက ဖြုတ်ရန်နှိပ်ပါ"), 11f, ThemeHelper.gray))
         addBottomNavigation(screen, "home")
         setScreen(screen)
