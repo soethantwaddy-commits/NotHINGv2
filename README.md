@@ -25,7 +25,7 @@ Wi-Fi Direct, mesh relaying, image/file transfer, and voice messaging are delibe
 
 - Android 12+: Nearby Devices permissions for Bluetooth Scan and Connect. Bluetooth Advertise is requested only while Nearby Visibility is enabled.
 - Android 11 and earlier: location permission is required by Android for Bluetooth discovery.
-- Android 13+: notification permission is requested only when message/connection notifications are enabled. Background connection is separately opt-in and uses Android's required foreground-service notification.
+- Android 13+: notification permission is requested only when message/connection notifications are enabled. Background connection is separately opt-in and uses Android's required foreground-service notification; the foreground-service manifest permission is not a runtime permission.
 - No camera, microphone, contacts, photo-library, broad file access, Wi-Fi, or Internet permission is required for the current text-only feature set.
 - Radar scanning and advertising run only while the user has started Radar discovery; leaving Home or pausing the app stops discovery.
 
