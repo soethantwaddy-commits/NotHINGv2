@@ -390,7 +390,7 @@ class MainActivity : AppCompatActivity() {
             }
             item.addView(text(this, glyph, 21f, if (active) Color.WHITE else ThemeHelper.gray))
             item.addView(text(this, label, 10f, if (active) Color.WHITE else ThemeHelper.gray).apply {
-                typeface = if (active) Typeface.DEFAULT_BOLD else Typeface.DEFAULT_NORMAL
+                typeface = if (active) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             })
             bar.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
         }
