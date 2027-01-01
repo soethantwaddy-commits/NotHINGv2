@@ -219,7 +219,21 @@ class MainActivity : AppCompatActivity() {
         if (btPeers.any { it.isConnected }) {
             flushOutbox()
             startBluetoothForegroundService(connectedNearbyName ?: "NotHING user")
-        } else prefs.getString("last_peer_address", null)?.let { scheduleReconnect(it) }
+            if (currentScreen == "home") {
+                radarStatus?.text = tr(
+                    "Connected • ${connectedNearbyName ?: "NotHING user"}",
+                    "ချိတ်ဆက်ထားသည် • ${connectedNearbyName ?: "NotHING user"}"
+                )
+            }
+        } else {
+            if (currentScreen == "home") {
+                radarStatus?.text = tr(
+                    "Ready to discover nearby NotHING users",
+                    "အနီးအနား NotHING အသုံးပြုသူများကို ရှာဖွေရန် အသင့်ဖြစ်သည်"
+                )
+            }
+            prefs.getString("last_peer_address", null)?.let { scheduleReconnect(it) }
+        }
     }
 
     override fun onPause() {
@@ -230,9 +244,26 @@ class MainActivity : AppCompatActivity() {
         outboxRetryRunnable = null
         radar.stop(adapter)
         nearbyBluetooth.stopAll()
-        if (verifiedPeerNames.isEmpty()) stopBluetoothListener()
         radarScanning = false
-        radarView?.setState(false, btPeers.any { it.isConnected }, nearbyDevices.size)
+        if (btPeers.none { it.isConnected }) {
+            nearbyDevices.clear()
+            renderNearbyUsers()
+        }
+        if (verifiedPeerNames.isEmpty()) stopBluetoothListener()
+        radarView?.setState(
+            false,
+            btPeers.any { it.isConnected },
+            nearbyDevices.size,
+            connectedNearbyName
+        )
+        if (currentScreen == "home") {
+            radarStatus?.text = if (btPeers.any { it.isConnected }) {
+                tr(
+                    "Connected • ${connectedNearbyName ?: "NotHING user"}",
+                    "ချိတ်ဆက်ထားသည် • ${connectedNearbyName ?: "NotHING user"}"
+                )
+            } else tr("Radar paused • Tap to search again", "Radar ရပ်ထားသည် • ပြန်ရှာရန်နှိပ်ပါ")
+        }
         super.onPause()
     }
 
