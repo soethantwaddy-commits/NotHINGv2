@@ -1384,7 +1384,6 @@ class MainActivity : AppCompatActivity() {
             addSettingsSwitch(content, "Enable notifications", "notifications_enabled", false, "အသိပေးချက်များ ဖွင့်ရန်")
             addSettingsSwitch(content, "New message alerts", "notify_new_message", true, "မက်ဆေ့ချ်အသစ် အသိပေးရန်")
             addSettingsSwitch(content, "Show message preview", "notification_preview", true, "မက်ဆေ့ချ်အကြိုကြည့်ရန်")
-            addSettingsSwitch(content, "Nearby NotHING users", "notify_nearby_user", true, "အနီးအနား NotHING အသုံးပြုသူ")
             addSettingsSwitch(content, "Connection changes", "notify_connection", true, "ချိတ်ဆက်မှု အခြေအနေပြောင်းလဲမှု")
             addSettingsSwitch(content, "Vibration", "notification_vibration", true, "တုန်ခါမှု")
             addSettingsSwitch(content, "Notification sound", "notification_sound", false, "အသိပေးသံ")
@@ -1399,7 +1398,6 @@ class MainActivity : AppCompatActivity() {
             addSettingsSwitch(content, "Send with Enter", "send_on_enter", false, "Enter နှိပ်လျှင် ပို့ရန်")
             addSettingsSwitch(content, "Save unfinished drafts", "draft_autosave", true, "မပြီးသေးသောစာကို အလိုအလျောက်သိမ်းရန်")
             addSettingsSwitch(content, "Read receipts", "read_receipts_enabled", true, "ဖတ်ပြီးကြောင်း ပြရန်")
-            addSettingsSwitch(content, "Show message timestamps", "show_message_timestamps", true, "စာပို့ချိန် ပြရန်")
             content.addView(text(this, "This release keeps conversations text-only. Media, voice and mesh features are not part of the Bluetooth-first chat.", 11f, ThemeHelper.gray))
         }
     }

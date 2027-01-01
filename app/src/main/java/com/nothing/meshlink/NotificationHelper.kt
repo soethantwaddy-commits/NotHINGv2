@@ -10,11 +10,16 @@ import android.os.Build
 
 class NotificationHelper(private val context: Context) {
     companion object {
-        private const val CHANNEL_ID = "nothing_messages_and_connections"
     }
 
     private val preferences = context.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
     private val isMyanmar: Boolean get() = preferences.getString("app_lang", "en-GB") == "my"
+    private val channelId: String
+        get() = if (preferences.getBoolean("notification_vibration", true)) {
+            "nothing_messages_vibration"
+        } else {
+            "nothing_messages_silent"
+        }
 
     fun showIncomingMessage(message: String) {
         if (!preferences.getBoolean("notifications_enabled", false) ||
@@ -58,10 +63,10 @@ class NotificationHelper(private val context: Context) {
             context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
             android.content.pm.PackageManager.PERMISSION_GRANTED) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(CHANNEL_ID) == null) {
+        if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(channelId) == null) {
             val vibration = preferences.getBoolean("notification_vibration", true)
             val channel = NotificationChannel(
-                CHANNEL_ID,
+                channelId,
                 "NotHING messages and connections",
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
@@ -82,7 +87,7 @@ class NotificationHelper(private val context: Context) {
             context, notificationId, intent, pendingFlags
         )
         val builder = if (Build.VERSION.SDK_INT >= 26) {
-            Notification.Builder(context, CHANNEL_ID)
+            Notification.Builder(context, channelId)
         } else {
             Notification.Builder(context).setPriority(Notification.PRIORITY_DEFAULT)
         }
