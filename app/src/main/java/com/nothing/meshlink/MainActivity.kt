@@ -1081,7 +1081,11 @@ class MainActivity : AppCompatActivity() {
             readBt(socket)
         } catch (e: Exception) {
             runOnUiThread {
-                status?.text = "Bluetooth connection failed: ${e.message ?: "unknown"}"
+                val failure = tr(
+                    "Bluetooth connection failed • ${e.message ?: "unknown"}",
+                    "Bluetooth ချိတ်ဆက်မှု မအောင်မြင်ပါ • ${e.message ?: "unknown"}"
+                )
+                if (currentScreen == "home") radarStatus?.text = failure else status?.text = failure
                 val targetAddress = try { device.address } catch (_: Exception) { "" }
                 if (targetAddress.isNotBlank() &&
                     prefs.getString("last_peer_address", null) == targetAddress) {
