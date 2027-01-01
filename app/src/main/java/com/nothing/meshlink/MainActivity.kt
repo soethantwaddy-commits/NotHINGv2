@@ -227,6 +227,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        stopBluetoothForegroundService()
         reconnectHandler.removeCallbacksAndMessages(null)
         try { bondReceiver?.let { unregisterReceiver(it) } } catch (_: Exception) {}
         bondReceiver = null
@@ -908,6 +909,26 @@ class MainActivity : AppCompatActivity() {
         false
     }
 
+    private fun startBluetoothForegroundService(peerName: String) {
+        val serviceIntent = Intent(this, BluetoothConnectionService::class.java).apply {
+            action = BluetoothConnectionService.ACTION_START
+            putExtra(BluetoothConnectionService.EXTRA_PEER_NAME, peerName)
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
+            else startService(serviceIntent)
+        } catch (_: Exception) {
+            status?.text = tr(
+                "Bluetooth is connected, but background protection could not start",
+                "Bluetooth ချိတ်ဆက်ထားသော်လည်း Background ကာကွယ်မှု မစတင်နိုင်ပါ"
+            )
+        }
+    }
+
+    private fun stopBluetoothForegroundService() {
+        try { stopService(Intent(this, BluetoothConnectionService::class.java)) } catch (_: Exception) {}
+    }
+
     fun startListen() = thread(name = "mesh-bt-listener") {
         try {
             val previousServer = serverSocket
@@ -1037,6 +1058,7 @@ class MainActivity : AppCompatActivity() {
                     if (currentScreen == "chat") showChat()
                 }
                 connectedNearbyName = identity.displayName
+                startBluetoothForegroundService(identity.displayName)
                 radarStatus?.text = tr("Connected • ${identity.displayName}", "ချိတ်ဆက်ထားသည် • ${identity.displayName}")
                 status?.text = tr("Bluetooth connected • ${identity.displayName}", "Bluetooth ချိတ်ဆက်ထားသည် • ${identity.displayName}")
             }
@@ -1063,6 +1085,7 @@ class MainActivity : AppCompatActivity() {
             if (btSocket === socket) btSocket = btPeers.lastOrNull()
             runOnUiThread {
                 if (btPeers.isEmpty()) {
+                    stopBluetoothForegroundService()
                     connectedNearbyName = null
                     radarView?.setState(false, false, nearbyDevices.size)
                     if (currentScreen == "home") radarStatus?.text = tr("Disconnected • Tap radar to search again", "ချိတ်ဆက်မှု ပြတ်တောက်သည် • ပြန်ရှာရန် Radar ကိုနှိပ်ပါ")
