@@ -55,24 +55,58 @@ import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 object ThemeHelper {
-    val mint = Color.WHITE
-    val dark = Color.BLACK
-    val panel = Color.rgb(23, 23, 23)
-    val gray = Color.rgb(160, 160, 160)
+    var mode: String = "dark"
+        private set
+    private var systemDark: Boolean = true
+    private val isLight: Boolean get() = when (mode) {
+        "light" -> true
+        "system" -> !systemDark
+        else -> false
+    }
+
+    fun apply(context: Context, value: String?) {
+        mode = value?.takeIf { it in setOf("dark", "light", "system") } ?: "dark"
+        systemDark = (context.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+    }
+
+    val mint: Int get() = if (isLight) Color.BLACK else Color.WHITE
+    val dark: Int get() = if (isLight) Color.WHITE else Color.BLACK
+    val panel: Int get() = if (isLight) Color.rgb(245, 245, 245) else Color.rgb(23, 23, 23)
+    val gray: Int get() = if (isLight) Color.rgb(95, 95, 95) else Color.rgb(160, 160, 160)
+    val textPrimary: Int get() = if (isLight) Color.BLACK else Color.WHITE
+    val border: Int get() = if (isLight) Color.rgb(215, 215, 215) else Color.rgb(58, 58, 58)
+
     fun dp(c: Context, v: Int) = (v * c.resources.displayMetrics.density).toInt()
     fun root(c: Context) = LinearLayout(c).apply {
-        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-        setPadding(dp(c, 12), dp(c, 10), dp(c, 12), dp(c, 10)); setBackgroundColor(dark)
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(dp(c, 12), dp(c, 10), dp(c, 12), dp(c, 10))
+        setBackgroundColor(dark)
     }
-    fun text(c: Context, s: String, sz: Float, col: Int = Color.WHITE) = TextView(c).apply {
-        text = s; textSize = sz; setTextColor(col); gravity = Gravity.CENTER
+    fun text(c: Context, s: String, sz: Float, col: Int = textPrimary) = TextView(c).apply {
+        text = s
+        textSize = sz
+        setTextColor(col)
+        gravity = Gravity.CENTER
     }
     fun btn(c: Context, t: String, a: () -> Unit) = Button(c).apply {
-        text = t; textSize = 14f; isAllCaps = false; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
-        background = GradientDrawable().apply { setColor(panel); cornerRadius = dp(c, 14).toFloat(); setStroke(dp(c, 1), mint) }
+        text = t
+        textSize = 14f
+        isAllCaps = false
+        setTextColor(textPrimary)
+        typeface = Typeface.DEFAULT_BOLD
+        background = GradientDrawable().apply {
+            setColor(panel)
+            cornerRadius = dp(c, 14).toFloat()
+            setStroke(dp(c, 1), border)
+        }
         setOnClickListener { a() }
     }
-    fun params(c: Context, h: Int = 48) = LinearLayout.LayoutParams(-1, dp(c, h)).apply { bottomMargin = dp(c, 6) }
+    fun params(c: Context, h: Int = 48) = LinearLayout.LayoutParams(-1, dp(c, h)).apply {
+        bottomMargin = dp(c, 6)
+    }
 }
 
 class SoundManager(private val ctx: Context) {
@@ -141,7 +175,7 @@ object LocalVault {
 
 private object MessageDatabase {
     private const val DB_NAME = "nothing_messages.db"
-    private const val DB_VERSION = 1
+    private const val DB_VERSION = 2
 
     private class Helper(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION) {
         override fun onCreate(db: SQLiteDatabase) {
@@ -153,16 +187,20 @@ private object MessageDatabase {
                     "created_at INTEGER NOT NULL)"
             )
             db.execSQL("CREATE INDEX idx_messages_created ON messages(created_at, id)")
+            createOutboxTable(db)
+        }
+
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            if (oldVersion < 2) createOutboxTable(db)
+        }
+
+        private fun createOutboxTable(db: SQLiteDatabase) {
             db.execSQL(
-                "CREATE TABLE pending_packets (" +
+                "CREATE TABLE IF NOT EXISTS pending_packets (" +
                     "message_id TEXT PRIMARY KEY," +
                     "packet TEXT NOT NULL," +
                     "created_at INTEGER NOT NULL)"
             )
-        }
-
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-            // Future schema changes must preserve both local message history and the outbox.
         }
     }
 
@@ -182,9 +220,10 @@ object ChatStorage {
 
     @Synchronized
     fun save(ctx: Context, list: List<Pair<Boolean, String>>) {
-        val encryptedRows = list.map { (fromMe, text) ->
+        val baseTimestamp = System.currentTimeMillis()
+        val encryptedRows = list.mapIndexed { index, (fromMe, text) ->
             val encrypted = LocalVault.encrypt(text) ?: return
-            Triple(fromMe, encrypted, System.currentTimeMillis())
+            Triple(fromMe, encrypted, baseTimestamp + index)
         }
         val db = MessageDatabase.writable(ctx)
         db.beginTransaction()

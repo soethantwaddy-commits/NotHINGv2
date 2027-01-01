@@ -12,12 +12,12 @@ import kotlin.math.sin
 
 class RadarView(context: Context) : View(context) {
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.rgb(82, 82, 82)
+        color = ThemeHelper.border
         style = Paint.Style.STROKE
         strokeWidth = dp(1f)
     }
     private val brightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
+        color = ThemeHelper.mint
         style = Paint.Style.STROKE
         strokeWidth = dp(1.5f)
     }
@@ -26,7 +26,7 @@ class RadarView(context: Context) : View(context) {
         style = Paint.Style.FILL
     }
     private val mutedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.rgb(145, 145, 145)
+        color = ThemeHelper.gray
         textAlign = Paint.Align.CENTER
         textSize = dp(10f)
     }
@@ -66,7 +66,7 @@ class RadarView(context: Context) : View(context) {
                 close()
             }
             val sweepPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(30, 255, 255, 255)
+                color = Color.argb(30, Color.red(ThemeHelper.textPrimary), Color.green(ThemeHelper.textPrimary), Color.blue(ThemeHelper.textPrimary))
                 style = Paint.Style.FILL
             }
             canvas.drawPath(sweep, sweepPaint)

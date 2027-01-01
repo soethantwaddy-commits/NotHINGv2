@@ -92,6 +92,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ThemeHelper.apply(this, prefs.getString("theme_mode", "dark"))
         sound = SoundManager(this); sound.enabled = prefs.getBoolean("sound_enabled", true)
         wifiHelper = WifiDirectHelper(this).also { it.init() }
         fileTransfer = FileTransferManager(this, { message -> runOnUiThread { status?.text = message } }, { file ->
@@ -107,7 +108,8 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
-        hideSys(); showWelcome()
+        hideSys()
+        if (prefs.getBoolean("policies_accepted", false)) showDashboard() else showWelcome()
     }
 
     @Deprecated("Deprecated in Android API")
@@ -230,7 +232,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
         }
         val welcomeLogo = ImageView(this).apply {
-            setImageResource(R.drawable.app_logo)
+            setImageResource(R.drawable.app_icon)
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "NotHING MeshLink"
             alpha = 0f
@@ -246,11 +248,11 @@ class MainActivity : AppCompatActivity() {
             alpha = 0f
             translationY = dp(this@MainActivity, 10).toFloat()
         }
-        val separator = text(this, "×", 18f, Color.WHITE).apply {
+        val separator = text(this, "×", 18f, ThemeHelper.textPrimary).apply {
             gravity = Gravity.CENTER
             alpha = 0f
         }
-        val creator = text(this, "SoE tHant WADDY", 21f, Color.WHITE).apply {
+        val creator = text(this, "SoE tHant WADDY", 21f, ThemeHelper.textPrimary).apply {
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             alpha = 0f
@@ -274,7 +276,7 @@ class MainActivity : AppCompatActivity() {
             max = 100
             progress = 0
             progressTintList = android.content.res.ColorStateList.valueOf(ThemeHelper.mint)
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(38, 51, 74))
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(ThemeHelper.panel)
         }
         content.addView(progressLabel, LinearLayout.LayoutParams(-1, -2).apply {
             bottomMargin = dp(this@MainActivity, 7)
@@ -361,7 +363,7 @@ class MainActivity : AppCompatActivity() {
             background = GradientDrawable().apply {
                 setColor(ThemeHelper.panel)
                 cornerRadius = dp(this@MainActivity, 18).toFloat()
-                setStroke(dp(this@MainActivity, 1), Color.rgb(58, 58, 58))
+                setStroke(dp(this@MainActivity, 1), ThemeHelper.border)
             }
             setPadding(dp(this@MainActivity, 4), dp(this@MainActivity, 5),
                 dp(this@MainActivity, 4), dp(this@MainActivity, 5))
@@ -391,8 +393,8 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-            item.addView(text(this, glyph, 21f, if (active) Color.WHITE else ThemeHelper.gray))
-            item.addView(text(this, label, 10f, if (active) Color.WHITE else ThemeHelper.gray).apply {
+            item.addView(text(this, glyph, 21f, if (active) ThemeHelper.textPrimary else ThemeHelper.gray))
+            item.addView(text(this, label, 10f, if (active) ThemeHelper.textPrimary else ThemeHelper.gray).apply {
                 typeface = if (active) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             })
             bar.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
@@ -414,7 +416,7 @@ class MainActivity : AppCompatActivity() {
                 dp(this@MainActivity, 2), dp(this@MainActivity, 8))
         }
         header.addView(ImageView(this).apply {
-            setImageResource(R.drawable.app_logo)
+            setImageResource(R.drawable.app_icon)
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "NotHING"
         }, LinearLayout.LayoutParams(dp(this, 42), dp(this, 42)))
@@ -423,7 +425,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(this@MainActivity, 8), 0, 0, 0)
         }
-        brand.addView(text(this, "NotHING", 20f, Color.WHITE).apply {
+        brand.addView(text(this, "NotHING", 20f, ThemeHelper.textPrimary).apply {
             gravity = Gravity.START
             typeface = Typeface.DEFAULT_BOLD
         })
@@ -534,11 +536,11 @@ class MainActivity : AppCompatActivity() {
     fun showProfile() {
         currentScreen = "profile"
         val screen = root(this)
-        screen.addView(text(this, "Profile", 23f, Color.WHITE).apply { typeface = Typeface.DEFAULT_BOLD })
+        screen.addView(text(this, "Profile", 23f, ThemeHelper.textPrimary).apply { typeface = Typeface.DEFAULT_BOLD })
         val nameInput = EditText(this).apply {
             setSingleLine(true)
             hint = "Display name"
-            setTextColor(Color.WHITE)
+            setTextColor(ThemeHelper.textPrimary)
             setHintTextColor(ThemeHelper.gray)
             setText(prefs.getString("profile_display_name", "NotHING User"))
             background = GradientDrawable().apply {
@@ -564,7 +566,7 @@ class MainActivity : AppCompatActivity() {
     fun showChat() {
         currentScreen = "chat"
         val screen = root(this)
-        screen.addView(text(this, "Messages", 22f, Color.WHITE).apply {
+        screen.addView(text(this, "Messages", 22f, ThemeHelper.textPrimary).apply {
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.START
             setPadding(0, 0, 0, dp(this@MainActivity, 6))
@@ -594,7 +596,7 @@ class MainActivity : AppCompatActivity() {
             hint = "Write a message…"
             textSize = 15f
             maxLines = 4
-            setTextColor(Color.WHITE)
+            setTextColor(ThemeHelper.textPrimary)
             setHintTextColor(ThemeHelper.gray)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
@@ -602,7 +604,7 @@ class MainActivity : AppCompatActivity() {
             background = GradientDrawable().apply {
                 setColor(ThemeHelper.panel)
                 cornerRadius = dp(this@MainActivity, 14).toFloat()
-                setStroke(dp(this@MainActivity, 1), Color.rgb(75, 75, 75))
+                setStroke(dp(this@MainActivity, 1), ThemeHelper.border)
             }
             setPadding(dp(this@MainActivity, 12), dp(this@MainActivity, 8),
                 dp(this@MainActivity, 12), dp(this@MainActivity, 8))
@@ -620,9 +622,9 @@ class MainActivity : AppCompatActivity() {
             text = "➤"
             textSize = 18f
             isAllCaps = false
-            setTextColor(Color.BLACK)
+            setTextColor(ThemeHelper.dark)
             background = GradientDrawable().apply {
-                setColor(Color.WHITE)
+                setColor(ThemeHelper.textPrimary)
                 cornerRadius = dp(this@MainActivity, 14).toFloat()
             }
             setOnClickListener { sendText(input?.text.toString().trim()) }
@@ -901,7 +903,7 @@ class MainActivity : AppCompatActivity() {
 
     fun addBubble(t: String, me: Boolean, save: Boolean) {
         val b = TextView(this).apply {
-            text = t; textSize = 14f; setTextColor(if (me) ThemeHelper.dark else Color.WHITE); setPadding(dp(this@MainActivity, 10), dp(this@MainActivity, 7), dp(this@MainActivity, 10), dp(this@MainActivity, 7))
+            text = t; textSize = 14f; setTextColor(if (me) ThemeHelper.dark else ThemeHelper.textPrimary); setPadding(dp(this@MainActivity, 10), dp(this@MainActivity, 7), dp(this@MainActivity, 10), dp(this@MainActivity, 7))
             background = GradientDrawable().apply { setColor(if (me) ThemeHelper.mint else ThemeHelper.panel); cornerRadius = dp(this@MainActivity, 12).toFloat() }
             maxWidth = dp(this@MainActivity, 240)
         }
@@ -994,7 +996,7 @@ class MainActivity : AppCompatActivity() {
     fun searchMessages() {
         val queryInput = EditText(this).apply {
             hint = "Search chat history"
-            setTextColor(Color.WHITE)
+            setTextColor(ThemeHelper.textPrimary)
             setHintTextColor(ThemeHelper.gray)
         }
         AlertDialog.Builder(this).setTitle("Search messages").setView(queryInput)
@@ -1122,7 +1124,7 @@ class MainActivity : AppCompatActivity() {
         val root = root(this)
         root.addView(text(this, "Mesh Network", 24f, ThemeHelper.mint))
         root.addView(text(this, "Multi-hop packet relay • TTL 4", 13f, ThemeHelper.gray))
-        val details = text(this, "", 14f, Color.WHITE).apply {
+        val details = text(this, "", 14f, ThemeHelper.textPrimary).apply {
             setPadding(dp(this@MainActivity, 12), dp(this@MainActivity, 14),
                 dp(this@MainActivity, 12), dp(this@MainActivity, 14))
             background = GradientDrawable().apply {
@@ -1148,13 +1150,29 @@ class MainActivity : AppCompatActivity() {
         root.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46))
         setScreen(root)
     }
-    fun showContacts() { currentScreen = "contacts"; val r = root(this); r.addView(text(this, "Contacts", 24f, ThemeHelper.mint)); val saved = prefs.getStringSet("contacts", emptySet())?.toList() ?: emptyList(); r.addView(text(this, if (saved.isEmpty()) "No contacts" else saved.joinToString("\n• ", prefix = "• "), 15f)); r.addView(btn(this, "Add") { val e = EditText(this); e.setTextColor(Color.WHITE); AlertDialog.Builder(this).setTitle("Add").setView(e).setPositiveButton("OK") { _, _ -> val s = prefs.getStringSet("contacts", emptySet())?.toMutableSet() ?: mutableSetOf(); s.add(e.text.toString()); prefs.edit().putStringSet("contacts", s).apply(); showContacts() }.show() }, params(this, 44)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44)); setScreen(r) }
+    fun showContacts() { currentScreen = "contacts"; val r = root(this); r.addView(text(this, "Contacts", 24f, ThemeHelper.mint)); val saved = prefs.getStringSet("contacts", emptySet())?.toList() ?: emptyList(); r.addView(text(this, if (saved.isEmpty()) "No contacts" else saved.joinToString("\n• ", prefix = "• "), 15f)); r.addView(btn(this, "Add") { val e = EditText(this); e.setTextColor(ThemeHelper.textPrimary); AlertDialog.Builder(this).setTitle("Add").setView(e).setPositiveButton("OK") { _, _ -> val s = prefs.getStringSet("contacts", emptySet())?.toMutableSet() ?: mutableSetOf(); s.add(e.text.toString()); prefs.edit().putStringSet("contacts", s).apply(); showContacts() }.show() }, params(this, 44)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44)); setScreen(r) }
     fun showSettings() {
         currentScreen = "settings"
         val root = root(this)
         root.addView(text(this, "Settings", 24f, ThemeHelper.mint))
+        root.addView(text(this, "Appearance", 13f, ThemeHelper.gray).apply { gravity = Gravity.START })
+        root.addView(btn(this, if (ThemeHelper.mode == "dark") "Dark Mode  ✓" else "Dark Mode") {
+            prefs.edit().putString("theme_mode", "dark").apply()
+            ThemeHelper.apply(this, "dark")
+            showSettings()
+        }, params(this, 42))
+        root.addView(btn(this, if (ThemeHelper.mode == "light") "Light Mode  ✓" else "Light Mode") {
+            prefs.edit().putString("theme_mode", "light").apply()
+            ThemeHelper.apply(this, "light")
+            showSettings()
+        }, params(this, 42))
+        root.addView(btn(this, if (ThemeHelper.mode == "system") "System Default  ✓" else "System Default") {
+            prefs.edit().putString("theme_mode", "system").apply()
+            ThemeHelper.apply(this, "system")
+            showSettings()
+        }, params(this, 42))
         root.addView(text(this, "Language", 13f, ThemeHelper.gray))
-        root.addView(btn(this, "English") { setLang("en-US") }, params(this, 46))
+        root.addView(btn(this, "English (UK)") { setLang("en-GB") }, params(this, 46))
         root.addView(btn(this, "မြန်မာ") { setLang("my") }, params(this, 46))
         root.addView(btn(this, "Sound: ${if (sound.enabled) "ON" else "OFF"}") {
             sound.enabled = !sound.enabled
@@ -1179,7 +1197,7 @@ Offline communication project.""",
                 hint = "At least 12 characters"
                 inputType = android.text.InputType.TYPE_CLASS_TEXT or
                     android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-                setTextColor(Color.WHITE)
+                setTextColor(ThemeHelper.textPrimary)
                 setHintTextColor(ThemeHelper.gray)
             }
             AlertDialog.Builder(this)
