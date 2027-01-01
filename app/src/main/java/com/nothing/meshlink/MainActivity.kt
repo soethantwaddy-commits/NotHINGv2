@@ -975,6 +975,46 @@ class MainActivity : AppCompatActivity() {
         try { stopService(Intent(this, BluetoothConnectionService::class.java)) } catch (_: Exception) {}
     }
 
+    private fun scheduleReconnect(address: String) {
+        if (address.isBlank() || !appResumed || !hasNearbyPermissions() ||
+            btPeers.any { it.isConnected } || reconnectScheduled) return
+        if (reconnectAttempts >= 8) {
+            runOnUiThread {
+                val message = tr(
+                    "Could not reconnect • Tap Radar to search manually",
+                    "ပြန်ချိတ်ဆက်မရပါ • ကိုယ်တိုင်ရှာရန် Radar ကိုနှိပ်ပါ"
+                )
+                if (currentScreen == "home") radarStatus?.text = message else status?.text = message
+            }
+            return
+        }
+        reconnectAttempts += 1
+        val delayMs = minOf(30_000L, 1_000L * (1L shl (reconnectAttempts - 1)))
+        reconnectScheduled = true
+        val retry = Runnable {
+            reconnectRunnable = null
+            reconnectScheduled = false
+            if (!appResumed || btPeers.any { it.isConnected }) return@Runnable
+            val device = try { adapter?.getRemoteDevice(address) } catch (_: Exception) { null }
+            if (device == null || device.bondState != BluetoothDevice.BOND_BONDED) {
+                val message = tr(
+                    "Pair with this peer again to reconnect",
+                    "ပြန်ချိတ်ဆက်ရန် ဤအသုံးပြုသူနှင့် Pairing ပြန်လုပ်ပါ"
+                )
+                if (currentScreen == "home") radarStatus?.text = message else status?.text = message
+                return@Runnable
+            }
+            connectDev(device)
+        }
+        reconnectRunnable = retry
+        reconnectHandler.postDelayed(retry, delayMs)
+        val message = tr(
+            "Reconnecting to the last NotHING peer…",
+            "နောက်ဆုံးချိတ်ဆက်ခဲ့သော NotHING အသုံးပြုသူထံ ပြန်ချိတ်ဆက်နေသည်…"
+        )
+        if (currentScreen == "home") radarStatus?.text = message else status?.text = message
+    }
+
     fun startListen() = thread(name = "mesh-bt-listener") {
         try {
             val previousServer = serverSocket
