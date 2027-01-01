@@ -67,6 +67,7 @@ class MainActivity : AppCompatActivity() {
     private val reconnectHandler = Handler(Looper.getMainLooper())
     private var appResumed = false
     private var reconnectScheduled = false
+    private var reconnectRunnable: Runnable? = null
     private var reconnectAttempts = 0
     private var pendingBondAddress: String? = null
     private var bondReceiver: BroadcastReceiver? = null
@@ -194,6 +195,7 @@ class MainActivity : AppCompatActivity() {
         appResumed = false
         reconnectHandler.removeCallbacksAndMessages(null)
         reconnectScheduled = false
+        reconnectRunnable = null
         outboxRetryRunnable = null
         if (::wifiHelper.isInitialized) wifiHelper.unregister()
         radar.stop(adapter)
@@ -320,25 +322,30 @@ class MainActivity : AppCompatActivity() {
         val delay = delays[reconnectAttempts.coerceAtMost(delays.lastIndex)]
         reconnectAttempts = (reconnectAttempts + 1).coerceAtMost(delays.lastIndex)
         reconnectScheduled = true
-        reconnectHandler.postDelayed({
+        val retry = Runnable {
+            reconnectRunnable = null
             reconnectScheduled = false
-            if (!appResumed || btPeers.any { it.isConnected }) return@postDelayed
+            if (!appResumed || btPeers.any { it.isConnected }) return@Runnable
             try {
                 val device = adapter?.getRemoteDevice(address)
                 if (device == null) {
-                    status?.text = "Saved Bluetooth device is unavailable"
+                    status?.text = tr("Saved Bluetooth device is unavailable", "သိမ်းထားသော Bluetooth စက်ကို မတွေ့ပါ")
                 } else if (device.bondState == BluetoothDevice.BOND_BONDED) {
-                    status?.text = "Reconnecting to your last NotHING chat…"
+                    val message = tr("Reconnecting to your last NotHING chat…", "နောက်ဆုံး NotHING Chat သို့ ပြန်ချိတ်ဆက်နေသည်…")
+                    status?.text = message
+                    radarStatus?.text = message
                     connectDev(device)
                 } else {
-                    status?.text = "Pair with the previous device to reconnect"
+                    status?.text = tr("Pair with the previous device to reconnect", "ပြန်ချိတ်ဆက်ရန် ယခင်စက်နှင့် Pair လုပ်ပါ")
                 }
             } catch (_: SecurityException) {
-                status?.text = "Bluetooth permission is required to reconnect"
+                status?.text = tr("Bluetooth permission is required to reconnect", "ပြန်ချိတ်ဆက်ရန် Bluetooth ခွင့်ပြုချက် လိုအပ်သည်")
             } catch (_: Exception) {
                 scheduleReconnect(address)
             }
-        }, delay)
+        }
+        reconnectRunnable = retry
+        reconnectHandler.postDelayed(retry, delay)
     }
 
     fun showWelcome() {
@@ -663,6 +670,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun connectNearbyDevice(device: BluetoothDevice) {
         try {
+            reconnectRunnable?.let { reconnectHandler.removeCallbacks(it) }
+            reconnectRunnable = null
+            reconnectScheduled = false
             reconnectAttempts = 0
             if (device.bondState == BluetoothDevice.BOND_BONDED) connectDev(device)
             else {
@@ -923,7 +933,8 @@ class MainActivity : AppCompatActivity() {
             // This is a one-to-one Bluetooth chat; stop accepting additional peers.
             stopBluetoothListener()
             reconnectAttempts = 0
-            reconnectHandler.removeCallbacksAndMessages(null)
+            reconnectRunnable?.let { reconnectHandler.removeCallbacks(it) }
+            reconnectRunnable = null
             reconnectScheduled = false
             runOnUiThread {
                 connectedNearbyName = identity.displayName
