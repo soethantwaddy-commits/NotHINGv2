@@ -366,11 +366,12 @@ object MeshOutbox {
         val decoded = LocalVault.decrypt(legacy) ?: return
         try {
             val array = JSONArray(decoded)
+            var migrated = true
             for (index in 0 until array.length()) {
                 val packet = array.optString(index)
-                enqueue(ctx, packet)
+                if (!enqueue(ctx, packet)) migrated = false
             }
-            prefs.edit().remove(LEGACY_KEY).apply()
+            if (migrated) prefs.edit().remove(LEGACY_KEY).apply()
         } catch (_: Exception) {
             // Preserve the legacy value if migration cannot be completed.
         }
