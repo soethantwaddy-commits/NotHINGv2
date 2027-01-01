@@ -1076,7 +1076,8 @@ class MainActivity : AppCompatActivity() {
             }
             connectedPeerNodeId = identity.nodeId
             val peerHistory = ChatStorage.load(this, identity.userId).filterNot {
-                it.second.startsWith("IMG|") || it.second.startsWith("FILE_")
+                it.second.startsWith("IMG|") || it.second.startsWith("FILE_") ||
+                    it.second.startsWith("🎤 Voice note")
             }
             // This is a one-to-one Bluetooth chat; stop accepting additional peers.
             stopBluetoothListener()
@@ -1104,7 +1105,7 @@ class MainActivity : AppCompatActivity() {
             }
         } catch (_: Exception) {
             runOnUiThread {
-                if (currentScreen == "chat") status?.text = "Bluetooth connection ended"
+                if (currentScreen == "chat") status?.text = tr("Bluetooth connection ended", "Bluetooth ချိတ်ဆက်မှု ပြတ်တောက်သွားသည်")
             }
         } finally {
             val disconnectedPeerName = if (address.isNotBlank()) verifiedPeerNames[address] else null
@@ -1114,7 +1115,10 @@ class MainActivity : AppCompatActivity() {
             btPeers.remove(socket)
             if (address.isNotBlank()) verifiedPeerNames.remove(address)
             if (connectedPeerNodeId != null) connectedPeerNodeId = null
-            if (verifiedPeerNames.isEmpty()) stopBluetoothListener()
+            if (verifiedPeerNames.isEmpty()) {
+                stopBluetoothListener()
+                if (radarScanning && appResumed) startListen()
+            }
             try { socket.close() } catch (_: Exception) {}
             if (btSocket === socket) btSocket = btPeers.lastOrNull()
             runOnUiThread {
