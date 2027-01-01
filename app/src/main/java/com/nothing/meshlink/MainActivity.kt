@@ -876,6 +876,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun showDevices() { deviceList?.removeAllViews(); try { adapter?.bondedDevices?.forEach { d -> deviceList?.addView(btn(this, d.name ?: d.address) { connectDev(d) }, params(this, 40)) } } catch (_: Exception) {} }
+    private fun sendPeerHello(socket: BluetoothSocket): Boolean {
+        val line = PeerHandshake.createHello(this, localUserId, localNodeId) ?: return false
+        return writeHandshakeLine(socket, line)
+    }
+
+    private fun sendPeerProfile(socket: BluetoothSocket): Boolean {
+        val line = PeerHandshake.createProfile(
+            this,
+            prefs.getString("profile_display_name", "NotHING User") ?: "NotHING User"
+        ) ?: return false
+        return writeHandshakeLine(socket, line)
+    }
+
+    private fun writeHandshakeLine(socket: BluetoothSocket, line: String): Boolean = try {
+        synchronized(socket) {
+            socket.outputStream.write((line + "\n").toByteArray(Charsets.UTF_8))
+            socket.outputStream.flush()
+        }
+        true
+    } catch (_: Exception) {
+        false
+    }
+
     fun startListen() = thread(name = "mesh-bt-listener") {
         try {
             val previousServer = serverSocket
@@ -968,9 +991,17 @@ class MainActivity : AppCompatActivity() {
         try {
             val reader = BufferedReader(socket.inputStream.bufferedReader(Charsets.UTF_8))
             val hello = readBoundedLine(reader, 2048) ?: throw IOException("Peer closed before NotHING handshake")
-            val identity = PeerHandshake.parseHello(this, hello)
+            val helloIdentity = PeerHandshake.parseHello(this, hello)
                 ?: throw IOException("Not a compatible or authenticated NotHING user")
-            if (identity.userId == localUserId || identity.nodeId == localNodeId) throw IOException("Duplicate local device identity")
+            if (helloIdentity.userId == localUserId || helloIdentity.nodeId == localNodeId) {
+                throw IOException("Duplicate local device identity")
+            }
+            if (!sendPeerProfile(socket)) throw IOException("Could not complete NotHING profile handshake")
+            val profileLine = readBoundedLine(reader, 2048)
+                ?: throw IOException("Peer closed before profile handshake")
+            val peerName = PeerHandshake.parseProfile(this, profileLine)
+                ?: throw IOException("Invalid NotHING profile handshake")
+            val identity = helloIdentity.copy(displayName = peerName)
             if (address.isNotBlank()) {
                 verifiedPeerNames[address] = identity.displayName
                 prefs.edit()
