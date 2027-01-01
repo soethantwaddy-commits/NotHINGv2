@@ -17,6 +17,9 @@ import java.io.FileOutputStream
 import java.io.File
 import android.provider.OpenableColumns
 import android.database.Cursor
+import android.content.ContentValues
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
 import android.os.Build
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -137,27 +140,91 @@ object LocalVault {
 }
 
 object ChatStorage {
-    private const val KEY = "chat_history_v2"
-    fun save(ctx: Context, list: List<Pair<Boolean, String>>) {
-        val arr = JSONArray()
-        list.takeLast(60).forEach { (m, t) -> arr.put(JSONObject().apply { put("m", m); put("t", t) }) }
-        val encrypted = LocalVault.encrypt(arr.toString()) ?: return
-        ctx.getSharedPreferences("nothing_prefs", 0).edit().putString(KEY, encrypted).apply()
+    private const val LEGACY_KEY = "chat_history_v2"
+    private const val DB_NAME = "nothing_messages.db"
+    private const val DB_VERSION = 1
+    private const val TABLE = "messages"
+
+    private class Helper(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION) {
+        override fun onCreate(db: SQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE $TABLE (" +
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                    "direction INTEGER NOT NULL," +
+                    "body TEXT NOT NULL," +
+                    "created_at INTEGER NOT NULL)"
+            )
+            db.execSQL("CREATE INDEX idx_messages_created ON $TABLE(created_at, id)")
+        }
+
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            // Keep existing messages; schema migrations are added by version.
+        }
     }
+
+    @Synchronized
+    fun save(ctx: Context, list: List<Pair<Boolean, String>>) {
+        val db = Helper(ctx.applicationContext).writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete(TABLE, null, null)
+            val now = System.currentTimeMillis()
+            list.forEachIndexed { index, (fromMe, text) ->
+                val encryptedBody = LocalVault.encrypt(text) ?: return@forEachIndexed
+                val values = ContentValues().apply {
+                    put("direction", if (fromMe) 1 else 0)
+                    put("body", encryptedBody)
+                    put("created_at", now + index)
+                }
+                db.insertOrThrow(TABLE, null, values)
+            }
+            db.setTransactionSuccessful()
+        } catch (_: Exception) {
+            // Keep the previous committed history if a write fails.
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    @Synchronized
     fun load(ctx: Context): MutableList<Pair<Boolean, String>> {
         val out = mutableListOf<Pair<Boolean, String>>()
-        val raw = ctx.getSharedPreferences("nothing_prefs", 0).getString(KEY, null) ?: return out
+        val db = Helper(ctx.applicationContext).readableDatabase
+        db.query(TABLE, arrayOf("direction", "body"), null, null, null, null, "created_at ASC, id ASC")
+            .use { cursor ->
+                while (cursor.moveToNext()) {
+                    val decoded = LocalVault.decrypt(cursor.getString(1)) ?: continue
+                    out.add(Pair(cursor.getInt(0) == 1, decoded))
+                }
+            }
+        if (out.isNotEmpty()) return out
+
+        // One-time migration from the previous encrypted SharedPreferences history.
+        val prefs = ctx.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
+        val legacy = prefs.getString(LEGACY_KEY, null) ?: return out
         try {
-            val decoded = LocalVault.decrypt(raw) ?: return out
+            val decoded = LocalVault.decrypt(legacy) ?: return out
             val arr = JSONArray(decoded)
             for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i); out.add(Pair(o.optBoolean("m"), o.optString("t")))
+                val item = arr.getJSONObject(i)
+                out.add(Pair(item.optBoolean("m"), item.optString("t")))
             }
-        } catch (_: Exception) {}
-        if (!raw.startsWith("vault1:") && out.isNotEmpty()) save(ctx, out)
+            if (out.isNotEmpty()) {
+                save(ctx, out)
+                prefs.edit().remove(LEGACY_KEY).apply()
+            }
+        } catch (_: Exception) {
+            return mutableListOf()
+        }
         return out
     }
-    fun clear(ctx: Context) { ctx.getSharedPreferences("nothing_prefs", 0).edit().remove(KEY).apply() }
+
+    @Synchronized
+    fun clear(ctx: Context) {
+        Helper(ctx.applicationContext).writableDatabase.delete(TABLE, null, null)
+        ctx.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE).edit()
+            .remove(LEGACY_KEY).apply()
+    }
 }
 
 object MessagePayload {
