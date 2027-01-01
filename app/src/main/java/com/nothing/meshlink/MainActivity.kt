@@ -299,14 +299,14 @@ class MainActivity : AppCompatActivity() {
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(header)
         val items = listOf(
-            Triple("Home", "Overview & Status", R.drawable.ic_nav_home) { showDashboard() },
-            Triple(getString(R.string.menu_chat), "Message & Group", R.drawable.ic_nav_chat) { showChat() },
-            Triple("Radar", "Find Nearby", R.drawable.ic_nav_radar) { showRadar() },
-            Triple(getString(R.string.menu_settings), "App Preferences", R.drawable.ic_nav_settings) { showSettings() },
-            Triple(getString(R.string.menu_contacts), "Manage Peers", R.drawable.ic_nav_contacts) { showContacts() },
-            Triple(getString(R.string.menu_wifi), "Direct Connect", R.drawable.ic_nav_wifi) { showWifi() },
-            Triple(getString(R.string.menu_mesh), "Mesh Network", R.drawable.ic_nav_mesh) { showMesh() },
-            Triple(getString(R.string.menu_about), "App Information", R.drawable.ic_nav_about) { showAbout() }
+            Triple("Home", "Overview & Status", R.drawable.ic_nav_home) to { showDashboard() },
+            Triple(getString(R.string.menu_chat), "Message & Group", R.drawable.ic_nav_chat) to { showChat() },
+            Triple("Radar", "Find Nearby", R.drawable.ic_nav_radar) to { showRadar() },
+            Triple(getString(R.string.menu_settings), "App Preferences", R.drawable.ic_nav_settings) to { showSettings() },
+            Triple(getString(R.string.menu_contacts), "Manage Peers", R.drawable.ic_nav_contacts) to { showContacts() },
+            Triple(getString(R.string.menu_wifi), "Direct Connect", R.drawable.ic_nav_wifi) to { showWifi() },
+            Triple(getString(R.string.menu_mesh), "Mesh Network", R.drawable.ic_nav_mesh) to { showMesh() },
+            Triple(getString(R.string.menu_about), "App Information", R.drawable.ic_nav_about) to { showAbout() }
         )
 
         val meshStatus = LinearLayout(this).apply {
@@ -367,25 +367,25 @@ class MainActivity : AppCompatActivity() {
                     }
                     isClickable = true
                     isFocusable = true
-                    setOnClickListener { sound.click(); tile.fourth.invoke() }
+                    setOnClickListener { sound.click(); tile.second.invoke() }
                 }
                 card.addView(ImageView(this).apply {
-                    setImageResource(tile.third)
+                    setImageResource(tile.first.third)
                     setColorFilter(ThemeHelper.mint)
                     scaleType = ImageView.ScaleType.FIT_CENTER
-                    contentDescription = tile.first
+                    contentDescription = tile.first.first
                 }, LinearLayout.LayoutParams(dp(this, 34), dp(this, 34)))
                 val labels = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(dp(this@MainActivity, 8), 0, 0, 0)
                 }
-                labels.addView(text(this, tile.first, 14f, Color.WHITE).apply {
+                labels.addView(text(this, tile.first.first, 14f, Color.WHITE).apply {
                     gravity = Gravity.START
                     maxLines = 1
                     typeface = Typeface.DEFAULT_BOLD
                 })
-                labels.addView(text(this, tile.second, 10f, ThemeHelper.gray).apply {
+                labels.addView(text(this, tile.first.second, 10f, ThemeHelper.gray).apply {
                     gravity = Gravity.START
                     maxLines = 1
                 })
