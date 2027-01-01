@@ -355,6 +355,12 @@ class MainActivity : AppCompatActivity() {
             radarStatus?.text = tr("Turn on Bluetooth to search nearby users", "အနီးအနားအသုံးပြုသူများကို ရှာရန် Bluetooth ဖွင့်ပါ")
             return
         }
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)) {
+            radarScanning = false
+            radarView?.setState(false, false, nearbyDevices.size)
+            radarStatus?.text = tr("This phone does not support Bluetooth LE discovery", "ဤဖုန်းတွင် Bluetooth LE ရှာဖွေမှုကို မပံ့ပိုးပါ")
+            return
+        }
         nearbyDevices.clear()
         renderNearbyUsers()
         radarScanning = true
