@@ -173,13 +173,14 @@ object LocalVault {
 
 private object MessageDatabase {
     private const val DB_NAME = "nothing_messages.db"
-    private const val DB_VERSION = 2
+    private const val DB_VERSION = 3
 
     private class Helper(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL(
                 "CREATE TABLE messages (" +
                     "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                    "conversation_id TEXT NOT NULL DEFAULT ''," +
                     "direction INTEGER NOT NULL," +
                     "body TEXT NOT NULL," +
                     "created_at INTEGER NOT NULL)"
@@ -190,6 +191,9 @@ private object MessageDatabase {
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
             if (oldVersion < 2) createOutboxTable(db)
+            if (oldVersion < 3) {
+                db.execSQL("ALTER TABLE messages ADD COLUMN conversation_id TEXT NOT NULL DEFAULT ''")
+            }
         }
 
         private fun createOutboxTable(db: SQLiteDatabase) {
@@ -217,7 +221,7 @@ object ChatStorage {
     private const val LEGACY_KEY = "chat_history_v2"
 
     @Synchronized
-    fun save(ctx: Context, list: List<Pair<Boolean, String>>): Boolean {
+    fun save(ctx: Context, conversationId: String, list: List<Pair<Boolean, String>>): Boolean {
         val baseTimestamp = System.currentTimeMillis()
         val encryptedRows = list.mapIndexed { index, (fromMe, text) ->
             val encrypted = LocalVault.encrypt(text) ?: return false
@@ -226,9 +230,10 @@ object ChatStorage {
         val db = MessageDatabase.writable(ctx)
         db.beginTransaction()
         return try {
-            db.delete("messages", null, null)
-            encryptedRows.forEachIndexed { index, (fromMe, encrypted, timestamp) ->
+            db.delete("messages", "conversation_id = ?", arrayOf(conversationId))
+            encryptedRows.forEach { (fromMe, encrypted, timestamp) ->
                 val values = ContentValues().apply {
+                    put("conversation_id", conversationId)
                     put("direction", if (fromMe) 1 else 0)
                     put("body", encrypted)
                     put("created_at", timestamp)
@@ -245,10 +250,11 @@ object ChatStorage {
     }
 
     @Synchronized
-    fun append(ctx: Context, fromMe: Boolean, text: String): Boolean {
+    fun append(ctx: Context, conversationId: String, fromMe: Boolean, text: String): Boolean {
         val encrypted = LocalVault.encrypt(text) ?: return false
         return try {
             val values = ContentValues().apply {
+                put("conversation_id", conversationId)
                 put("direction", if (fromMe) 1 else 0)
                 put("body", encrypted)
                 put("created_at", System.currentTimeMillis())
@@ -260,16 +266,31 @@ object ChatStorage {
     }
 
     @Synchronized
-    fun load(ctx: Context): MutableList<Pair<Boolean, String>> {
-        val out = mutableListOf<Pair<Boolean, String>>()
-        val db = MessageDatabase.readable(ctx)
-        db.query("messages", arrayOf("direction", "body"), null, null, null, null, "created_at ASC, id ASC")
-            .use { cursor ->
-                while (cursor.moveToNext()) {
-                    val decoded = LocalVault.decrypt(cursor.getString(1)) ?: continue
-                    out.add(Pair(cursor.getInt(0) == 1, decoded))
-                }
+    fun load(ctx: Context, conversationId: String = ""): MutableList<Pair<Boolean, String>> {
+        val db = MessageDatabase.writable(ctx)
+        if (conversationId.isNotBlank()) {
+            val targetRows = db.query(
+                "messages", arrayOf("id"), "conversation_id = ?",
+                arrayOf(conversationId), null, null, null
+            ).use { it.count }
+            if (targetRows == 0) {
+                // Assign pre-conversation history to the first peer selected after the upgrade.
+                val values = ContentValues().apply { put("conversation_id", conversationId) }
+                db.update("messages", values, "conversation_id = ''", null)
             }
+        }
+
+        val out = mutableListOf<Pair<Boolean, String>>()
+        db.query(
+            "messages", arrayOf("direction", "body"),
+            "conversation_id = ?", arrayOf(conversationId), null, null,
+            "created_at ASC, id ASC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val decoded = LocalVault.decrypt(cursor.getString(1)) ?: continue
+                out.add(Pair(cursor.getInt(0) == 1, decoded))
+            }
+        }
         if (out.isNotEmpty()) return out
 
         // Migrate the previous encrypted SharedPreferences history exactly once.
@@ -282,8 +303,8 @@ object ChatStorage {
                 val item = array.getJSONObject(index)
                 out.add(Pair(item.optBoolean("m"), item.optString("t")))
             }
-            if (out.isNotEmpty()) {
-                if (save(ctx, out)) prefs.edit().remove(LEGACY_KEY).apply()
+            if (out.isNotEmpty() && save(ctx, conversationId, out)) {
+                prefs.edit().remove(LEGACY_KEY).apply()
             }
         } catch (_: Exception) {
             return mutableListOf()
@@ -292,8 +313,10 @@ object ChatStorage {
     }
 
     @Synchronized
-    fun clear(ctx: Context) {
-        MessageDatabase.writable(ctx).delete("messages", null, null)
+    fun clear(ctx: Context, conversationId: String? = null) {
+        val db = MessageDatabase.writable(ctx)
+        if (conversationId == null) db.delete("messages", null, null)
+        else db.delete("messages", "conversation_id = ?", arrayOf(conversationId))
         ctx.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE).edit()
             .remove(LEGACY_KEY).apply()
     }

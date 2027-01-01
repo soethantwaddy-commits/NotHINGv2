@@ -45,6 +45,8 @@ class MainActivity : AppCompatActivity() {
     val btPeers = CopyOnWriteArrayList<BluetoothSocket>()
     val localNodeId by lazy { MeshHelper.nodeId(this) }
     val localUserId by lazy { ProfileIdentity.userId(this) }
+    @Volatile private var connectedPeerNodeId: String? = null
+    private var currentConversationId: String = ""
     var serverSocket: BluetoothServerSocket? = null
     var currentScreen = "welcome"
     var status: TextView? = null
@@ -109,7 +111,8 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         ThemeHelper.apply(this, prefs.getString("theme_mode", "dark"))
         sound = SoundManager(this); sound.enabled = prefs.getBoolean("sound_enabled", true)
-        history.addAll(ChatStorage.load(this).filterNot {
+        currentConversationId = prefs.getString("last_peer_user_id", "") ?: ""
+        history.addAll(ChatStorage.load(this, currentConversationId).filterNot {
             it.second.startsWith("IMG|") || it.second.startsWith("FILE_") ||
                 it.second.startsWith("🎤 Voice note")
         })
@@ -970,7 +973,15 @@ class MainActivity : AppCompatActivity() {
             if (identity.userId == localUserId || identity.nodeId == localNodeId) throw IOException("Duplicate local device identity")
             if (address.isNotBlank()) {
                 verifiedPeerNames[address] = identity.displayName
-                prefs.edit().putString("last_peer_address", address).apply()
+                prefs.edit()
+                    .putString("last_peer_address", address)
+                    .putString("last_peer_user_id", identity.userId)
+                    .putString("last_peer_node_id", identity.nodeId)
+                    .apply()
+            }
+            connectedPeerNodeId = identity.nodeId
+            val peerHistory = ChatStorage.load(this, identity.userId).filterNot {
+                it.second.startsWith("IMG|") || it.second.startsWith("FILE_")
             }
             // This is a one-to-one Bluetooth chat; stop accepting additional peers.
             stopBluetoothListener()
@@ -979,6 +990,12 @@ class MainActivity : AppCompatActivity() {
             reconnectRunnable = null
             reconnectScheduled = false
             runOnUiThread {
+                if (currentConversationId != identity.userId) {
+                    currentConversationId = identity.userId
+                    history.clear()
+                    history.addAll(peerHistory)
+                    if (currentScreen == "chat") showChat()
+                }
                 connectedNearbyName = identity.displayName
                 radarStatus?.text = tr("Connected • ${identity.displayName}", "ချိတ်ဆက်ထားသည် • ${identity.displayName}")
                 status?.text = tr("Bluetooth connected • ${identity.displayName}", "Bluetooth ချိတ်ဆက်ထားသည် • ${identity.displayName}")
@@ -1000,6 +1017,7 @@ class MainActivity : AppCompatActivity() {
             }
             btPeers.remove(socket)
             if (address.isNotBlank()) verifiedPeerNames.remove(address)
+            if (connectedPeerNodeId != null) connectedPeerNodeId = null
             if (verifiedPeerNames.isEmpty()) stopBluetoothListener()
             try { socket.close() } catch (_: Exception) {}
             if (btSocket === socket) btSocket = btPeers.lastOrNull()
@@ -1070,7 +1088,8 @@ class MainActivity : AppCompatActivity() {
             }
         } else payload
 
-        val packet = MeshHelper.wrap(securePayload, 4, localNodeId, "ALL")
+        val destination = connectedPeerNodeId ?: prefs.getString("last_peer_node_id", null) ?: "ALL"
+        val packet = MeshHelper.wrap(securePayload, 4, localNodeId, destination)
         val parsed = MeshHelper.parse(packet)
         if (parsed != null) {
             MeshHelper.fresh(parsed[1])
@@ -1107,15 +1126,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun pendingForCurrentPeer(): List<String> {
+        val target = connectedPeerNodeId ?: return emptyList()
+        return MeshOutbox.pending(this).filter { packet ->
+            val parsed = MeshHelper.parse(packet)
+            parsed != null && (parsed[4] == "ALL" || parsed[4] == target)
+        }
+    }
+
     private fun scheduleOutboxRetry() {
         outboxRetryRunnable?.let { reconnectHandler.removeCallbacks(it) }
-        if (!appResumed || btPeers.none { it.isConnected } || MeshOutbox.pending(this).isEmpty()) {
+        if (!appResumed || btPeers.none { it.isConnected } || pendingForCurrentPeer().isEmpty()) {
             outboxRetryRunnable = null
             return
         }
         val retry = Runnable {
             outboxRetryRunnable = null
-            if (appResumed && btPeers.any { it.isConnected } && MeshOutbox.pending(this).isNotEmpty()) {
+            if (appResumed && btPeers.any { it.isConnected } && pendingForCurrentPeer().isNotEmpty()) {
                 flushOutbox()
             }
         }
@@ -1125,7 +1152,7 @@ class MainActivity : AppCompatActivity() {
 
     fun flushOutbox() {
         if (btPeers.none { it.isConnected }) return
-        val pending = MeshOutbox.pending(this)
+        val pending = pendingForCurrentPeer()
         pending.forEach { packet ->
             MeshHelper.parse(packet)?.let { MeshHelper.fresh(it[1]) }
             sendPacket(packet)
@@ -1232,7 +1259,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun addBubble(t: String, me: Boolean, save: Boolean): Boolean {
-        if (save && !ChatStorage.append(this, me, t)) return false
+        if (save && !ChatStorage.append(this, currentConversationId, me, t)) return false
         val bubble = TextView(this).apply {
             text = t
             textSize = 14f
