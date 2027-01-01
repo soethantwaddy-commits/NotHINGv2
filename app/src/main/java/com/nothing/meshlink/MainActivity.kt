@@ -392,7 +392,7 @@ class MainActivity : AppCompatActivity() {
                 card.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
                 row.addView(card, LinearLayout.LayoutParams(0, -1, 1f).apply {
                     if (row.childCount > 0) marginStart = dp(this@MainActivity, 6)
-                    marginEnd = dp(this@MainActivity, 3)
+                    marginEnd = if (row.childCount == 0) dp(this@MainActivity, 3) else 0
                 })
             }
             grid.addView(row, LinearLayout.LayoutParams(-1, 0, 1f).apply {
