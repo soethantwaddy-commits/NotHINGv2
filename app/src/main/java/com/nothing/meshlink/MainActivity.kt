@@ -347,14 +347,14 @@ class MainActivity : AppCompatActivity() {
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(header)
         val items = listOf(
-            Triple("Home", "Overview & Status", R.drawable.home_icon) to { showDashboard() },
-            Triple(getString(R.string.menu_chat), "Message & Group", R.drawable.chat_icon) to { showChat() },
-            Triple("Radar", "Find Nearby", R.drawable.radar_icon) to { showRadar() },
-            Triple(getString(R.string.menu_settings), "App Preferences", R.drawable.settings_icon) to { showSettings() },
-            Triple(getString(R.string.menu_contacts), "Manage Peers", R.drawable.contacts_icon) to { showContacts() },
-            Triple(getString(R.string.menu_wifi), "Direct Connect", R.drawable.wifi_icon) to { showWifi() },
-            Triple(getString(R.string.menu_mesh), "Mesh Network", R.drawable.mesh_icon) to { showMesh() },
-            Triple(getString(R.string.menu_about), "App Information", R.drawable.about_icon) to { showAbout() }
+            Triple("Home", "Overview", R.drawable.home_icon) to { showDashboard() },
+            Triple(getString(R.string.menu_chat), "Messages", R.drawable.chat_icon) to { showChat() },
+            Triple("Radar", "Nearby", R.drawable.radar_icon) to { showRadar() },
+            Triple(getString(R.string.menu_settings), "Settings", R.drawable.settings_icon) to { showSettings() },
+            Triple(getString(R.string.menu_contacts), "Peers", R.drawable.contacts_icon) to { showContacts() },
+            Triple(getString(R.string.menu_wifi), "Wi-Fi", R.drawable.wifi_icon) to { showWifi() },
+            Triple(getString(R.string.menu_mesh), "Mesh", R.drawable.mesh_icon) to { showMesh() },
+            Triple(getString(R.string.menu_about), "About", R.drawable.about_icon) to { showAbout() }
         )
 
         val meshStatus = LinearLayout(this).apply {
@@ -402,10 +402,10 @@ class MainActivity : AppCompatActivity() {
             }
             pair.forEach { tile ->
                 val card = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(this@MainActivity, 10), dp(this@MainActivity, 8),
-                        dp(this@MainActivity, 8), dp(this@MainActivity, 8))
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    setPadding(dp(this@MainActivity, 8), dp(this@MainActivity, 8),
+                        dp(this@MainActivity, 8), dp(this@MainActivity, 7))
                     background = GradientDrawable(
                         GradientDrawable.Orientation.TL_BR,
                         intArrayOf(Color.rgb(9, 42, 65), Color.rgb(15, 27, 59))
@@ -422,22 +422,14 @@ class MainActivity : AppCompatActivity() {
                     clearColorFilter()
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     contentDescription = tile.first.first
-                }, LinearLayout.LayoutParams(dp(this, 34), dp(this, 34)))
-                val labels = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(this@MainActivity, 8), 0, 0, 0)
-                }
-                labels.addView(text(this, tile.first.first, 14f, Color.WHITE).apply {
-                    gravity = Gravity.START
+                }, LinearLayout.LayoutParams(dp(this, 76), dp(this, 76)).apply {
+                    bottomMargin = dp(this@MainActivity, 5)
+                })
+                card.addView(text(this, tile.first.second, 12f, Color.WHITE).apply {
+                    gravity = Gravity.CENTER
                     maxLines = 1
                     typeface = Typeface.DEFAULT_BOLD
-                })
-                labels.addView(text(this, tile.first.second, 10f, ThemeHelper.gray).apply {
-                    gravity = Gravity.START
-                    maxLines = 1
-                })
-                card.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+                }, LinearLayout.LayoutParams(-1, -2))
                 row.addView(card, LinearLayout.LayoutParams(0, -1, 1f).apply {
                     if (row.childCount > 0) marginStart = dp(this@MainActivity, 6)
                     marginEnd = if (row.childCount == 0) dp(this@MainActivity, 3) else 0
