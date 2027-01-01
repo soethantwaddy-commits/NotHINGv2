@@ -297,6 +297,9 @@ class MainActivity : AppCompatActivity() {
 
     fun setLang(l: String) {
         prefs.edit().putString("app_lang", l).apply()
+        if (btPeers.any { it.isConnected }) {
+            startBluetoothForegroundService(connectedNearbyName ?: "NotHING user")
+        }
         showSettings()
     }
 
