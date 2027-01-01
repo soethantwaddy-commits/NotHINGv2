@@ -47,7 +47,7 @@ class MainActivity : AppCompatActivity() {
     val localNodeId by lazy { MeshHelper.nodeId(this) }
     val localUserId by lazy { ProfileIdentity.userId(this) }
     @Volatile private var connectedPeerNodeId: String? = null
-    private var currentConversationId: String = ""
+    @Volatile private var currentConversationId: String = ""
     var serverSocket: BluetoothServerSocket? = null
     var currentScreen = "welcome"
     var status: TextView? = null
@@ -1317,39 +1317,38 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun handlePayload(body: String, isMe: Boolean): Boolean {
-        val isMessageContent = body.startsWith("MSG|") ||
-            body.startsWith("MSG64|") || body.startsWith("IMG|")
+        val isMessageContent = body.startsWith("MSG|") || body.startsWith("MSG64|")
         val decoded = when {
             body.startsWith("ENC1|") -> MessageCrypto.decrypt(this, body) ?: run {
-                addBubble("🔒 Encrypted message rejected • check the shared key in Settings", false, true)
+                runOnUiThread {
+                    status?.text = tr("Encrypted message rejected • check the shared key", "စာဝှက်ထားသော မက်ဆေ့ချ်ကို ပယ်ချသည် • Shared Key စစ်ဆေးပါ")
+                }
                 return false
             }
             MessageCrypto.isEnabled(this) && isMessageContent -> {
-                addBubble("🔒 Unencrypted message rejected • this device requires encrypted messages", false, true)
+                runOnUiThread {
+                    status?.text = tr("Unencrypted message rejected • encryption is required", "စာဝှက်မထားသော မက်ဆေ့ချ်ကို ပယ်ချသည် • Encryption လိုအပ်သည်")
+                }
                 return false
             }
             else -> body
         }
-        return when {
-            decoded.startsWith("MSG64|") -> {
-                val message = MessagePayload.decodeText(decoded) ?: return false
-                if (!addBubble(message, isMe, !isMe)) return false
-                if (!isMe && (!appResumed || currentScreen != "chat")) {
-                    notificationHelper.showIncomingMessage(message)
-                }
-                true
-            }
-            decoded.startsWith("MSG|") -> {
-                val message = decoded.removePrefix("MSG|")
-                if (!addBubble(message, isMe, !isMe)) return false
-                if (!isMe && (!appResumed || currentScreen != "chat")) {
-                    notificationHelper.showIncomingMessage(message)
-                }
-                true
-            }
-            decoded.startsWith("IMG|") || decoded.startsWith("FILE_") -> false
-            else -> false
+        val message = when {
+            decoded.startsWith("MSG64|") -> MessagePayload.decodeText(decoded) ?: return false
+            decoded.startsWith("MSG|") -> decoded.removePrefix("MSG|")
+            else -> return false
         }
+        // Persist on the reader thread before allowing the packet to be acknowledged.
+        if (!ChatStorage.append(this, currentConversationId, isMe, message)) return false
+        runOnUiThread {
+            history.add(Pair(isMe, message))
+            addBubble(message, isMe, false)
+            if (isMe) sound.send() else sound.recv()
+        }
+        if (!isMe && (!appResumed || currentScreen != "chat")) {
+            notificationHelper.showIncomingMessage(message)
+        }
+        return true
     }
 
     fun addBubble(t: String, me: Boolean, save: Boolean): Boolean {
