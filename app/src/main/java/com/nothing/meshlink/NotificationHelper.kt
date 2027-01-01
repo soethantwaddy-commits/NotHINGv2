@@ -37,9 +37,12 @@ class NotificationHelper(private val context: Context) {
         if (!preferences.getBoolean("notifications_enabled", false) ||
             !preferences.getBoolean("notify_connection", true) ||
             preferences.getBoolean("notification_dnd", false)) return
+        val hidden = preferences.getBoolean("hide_notification_content", false)
         show(
             title = if (isMyanmar) "ဘလူးတုသ် ချိတ်ဆက်ပြီးပါပြီ" else "Bluetooth connected",
-            body = if (isMyanmar) "$peerName နှင့် ချိတ်ဆက်ထားသည်" else "Connected to $peerName",
+            body = if (hidden) {
+                if (isMyanmar) "Bluetooth ချိတ်ဆက်မှု အသက်ဝင်နေသည်" else "Bluetooth connection is active"
+            } else if (isMyanmar) "$peerName နှင့် ချိတ်ဆက်ထားသည်" else "Connected to $peerName",
             notificationId = 2002
         )
     }
@@ -48,9 +51,12 @@ class NotificationHelper(private val context: Context) {
         if (!preferences.getBoolean("notifications_enabled", false) ||
             !preferences.getBoolean("notify_connection", true) ||
             preferences.getBoolean("notification_dnd", false)) return
+        val hidden = preferences.getBoolean("hide_notification_content", false)
         show(
             title = if (isMyanmar) "ဘလူးတုသ် ပြတ်တောက်သွားသည်" else "Bluetooth disconnected",
-            body = if (isMyanmar) "$peerName နှင့် ချိတ်ဆက်မှု ပြတ်တောက်သွားသည်" else "Connection to $peerName was lost",
+            body = if (hidden) {
+                if (isMyanmar) "Bluetooth ချိတ်ဆက်မှု ပြတ်တောက်သွားသည်" else "Bluetooth connection was lost"
+            } else if (isMyanmar) "$peerName နှင့် ချိတ်ဆက်မှု ပြတ်တောက်သွားသည်" else "Connection to $peerName was lost",
             notificationId = 2003
         )
     }
