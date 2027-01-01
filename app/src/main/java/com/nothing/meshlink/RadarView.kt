@@ -14,7 +14,7 @@ class RadarView(context: Context) : View(context) {
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.rgb(82, 82, 82)
         style = Paint.Style.STROKE
-        strokeWidth = dp(1)
+        strokeWidth = dp(1f)
     }
     private val brightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
