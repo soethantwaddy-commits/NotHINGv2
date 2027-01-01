@@ -57,6 +57,23 @@ class MainActivity : AppCompatActivity() {
     var msgScroll: ScrollView? = null
     var radarStatus: TextView? = null
     var radarList: LinearLayout? = null
+    private var radarView: RadarView? = null
+    private var radarUsers: LinearLayout? = null
+    private var radarScanning = false
+    private var connectedNearbyName: String? = null
+    private val nearbyDevices = linkedMapOf<String, BluetoothDevice>()
+    private val nearbyBluetooth by lazy {
+        NearbyBluetooth(this, { device, _ ->
+            runOnUiThread {
+                if (currentScreen == "home") {
+                    try { nearbyDevices[device.address] = device } catch (_: SecurityException) {}
+                    radarView?.setState(radarScanning, btPeers.any { it.isConnected }, nearbyDevices.size)
+                    renderNearbyUsers()
+                    radarStatus?.text = "${nearbyDevices.size} NotHING user(s) found"
+                }
+            }
+        }, { message -> runOnUiThread { radarStatus?.text = message } })
+    }
     val history = mutableListOf<Pair<Boolean, String>>()
     lateinit var sound: SoundManager
     lateinit var wifiHelper: WifiDirectHelper
@@ -84,9 +101,9 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when (currentScreen) {
-                    "menu", "welcome" -> exitDialog()
+                    "home", "menu", "welcome" -> exitDialog()
                     "policies" -> showWelcome()
-                    else -> showMainMenu()
+                    else -> showDashboard()
                 }
             }
         })
@@ -103,17 +120,24 @@ class MainActivity : AppCompatActivity() {
         if (requestCode == 101) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startVoiceNote()
             else Toast.makeText(this, "Microphone permission is required for voice notes", Toast.LENGTH_LONG).show()
+        } else if (requestCode == 102) {
+            if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
+                nearbyBluetooth.startAdvertising()
+            } else radarStatus?.text = "Bluetooth permission is needed for nearby discovery"
         }
     }
 
     override fun onResume() {
         super.onResume()
         if (::wifiHelper.isInitialized) wifiHelper.register()
+        if (hasNearbyPermissions()) nearbyBluetooth.startAdvertising()
     }
 
     override fun onPause() {
         if (::wifiHelper.isInitialized) wifiHelper.unregister()
         radar.stop(adapter)
+        if (hasNearbyPermissions()) nearbyBluetooth.stopAll()
+        radarScanning = false
         super.onPause()
     }
 
@@ -157,13 +181,20 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {}
     }
 
-    fun setScreen(v: View) { setContentView(v); hideSys() }
+    fun setScreen(v: View) {
+        v.alpha = 0f
+        v.translationY = dp(this, 8).toFloat()
+        setContentView(v)
+        v.animate().alpha(1f).translationY(0f).setDuration(240L).start()
+        hideSys()
+    }
     fun setLang(l: String) { prefs.edit().putString("app_lang", l).apply(); AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(l)); recreate() }
     fun checkPerms(includeWifi: Boolean = false) {
         val permissions = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= 31) {
             permissions.add(Manifest.permission.BLUETOOTH_CONNECT)
             permissions.add(Manifest.permission.BLUETOOTH_SCAN)
+            permissions.add(Manifest.permission.BLUETOOTH_ADVERTISE)
         }
         if (includeWifi || Build.VERSION.SDK_INT < 31) {
             permissions.add(Manifest.permission.ACCESS_FINE_LOCATION)
@@ -319,169 +350,212 @@ class MainActivity : AppCompatActivity() {
         showWelcome()
     }
 
-    fun showMainMenu() {
-        currentScreen = "menu"
-        val root = root(this)
+    private fun addBottomNavigation(target: LinearLayout, selected: String) {
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(ThemeHelper.panel)
+                cornerRadius = dp(this@MainActivity, 18).toFloat()
+                setStroke(dp(this@MainActivity, 1), Color.rgb(58, 58, 58))
+            }
+            setPadding(dp(this@MainActivity, 4), dp(this@MainActivity, 5),
+                dp(this@MainActivity, 4), dp(this@MainActivity, 5))
+        }
+        val entries = listOf(
+            Triple("home", "⌂", "Home"),
+            Triple("chats", "▤", "Chats"),
+            Triple("profile", "●", "Profile"),
+            Triple("settings", "⚙", "Settings")
+        )
+        entries.forEach { (key, glyph, label) ->
+            val active = selected == key
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    if (!active) {
+                        sound.click()
+                        when (key) {
+                            "home" -> showDashboard()
+                            "chats" -> showChat()
+                            "profile" -> showProfile()
+                            "settings" -> showSettings()
+                        }
+                    }
+                }
+            }
+            item.addView(text(this, glyph, 21f, if (active) Color.WHITE else ThemeHelper.gray))
+            item.addView(text(this, label, 10f, if (active) Color.WHITE else ThemeHelper.gray).apply {
+                typeface = if (active) Typeface.DEFAULT_BOLD else Typeface.DEFAULT_NORMAL
+            })
+            bar.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+        target.addView(bar, LinearLayout.LayoutParams(-1, dp(this, 58)).apply {
+            topMargin = dp(this@MainActivity, 8)
+        })
+    }
+
+    fun showMainMenu() = showDashboard()
+
+    fun showDashboard() {
+        currentScreen = "home"
+        val screen = root(this)
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(this@MainActivity, 8), dp(this@MainActivity, 8),
-                dp(this@MainActivity, 8), dp(this@MainActivity, 14))
+            setPadding(dp(this@MainActivity, 2), dp(this@MainActivity, 2),
+                dp(this@MainActivity, 2), dp(this@MainActivity, 8))
         }
         header.addView(ImageView(this).apply {
             setImageResource(R.drawable.app_logo)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = getString(R.string.app_brand)
-        }, LinearLayout.LayoutParams(dp(this, 66), dp(this, 66)))
+            contentDescription = "NotHING"
+        }, LinearLayout.LayoutParams(dp(this, 42), dp(this, 42)))
         val brand = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(this@MainActivity, 8), 0, 0, 0)
         }
-        brand.addView(text(this, getString(R.string.app_brand), 23f, ThemeHelper.mint).apply {
+        brand.addView(text(this, "NotHING", 20f, Color.WHITE).apply {
+            gravity = Gravity.START
             typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.START
         })
-        brand.addView(text(this, getString(R.string.tagline), 11f, ThemeHelper.gray).apply {
-            gravity = Gravity.START
-        })
+        brand.addView(text(this, "MeshLink", 10f, ThemeHelper.gray).apply { gravity = Gravity.START })
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        root.addView(header)
-        val items = listOf(
-            Triple("Home", "Overview", R.drawable.home_icon) to { showDashboard() },
-            Triple(getString(R.string.menu_chat), "Messages", R.drawable.chat_icon) to { showChat() },
-            Triple("Radar", "Nearby", R.drawable.radar_icon) to { showRadar() },
-            Triple(getString(R.string.menu_settings), "Settings", R.drawable.settings_icon) to { showSettings() },
-            Triple(getString(R.string.menu_contacts), "Peers", R.drawable.contacts_icon) to { showContacts() },
-            Triple(getString(R.string.menu_wifi), "Wi-Fi", R.drawable.wifi_icon) to { showWifi() },
-            Triple(getString(R.string.menu_mesh), "Mesh", R.drawable.mesh_icon) to { showMesh() },
-            Triple(getString(R.string.menu_about), "About", R.drawable.about_icon) to { showAbout() }
-        )
-
-        val meshStatus = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(this@MainActivity, 14), dp(this@MainActivity, 12),
-                dp(this@MainActivity, 14), dp(this@MainActivity, 12))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(Color.rgb(10, 34, 54), Color.rgb(20, 24, 58))
-            ).apply {
-                cornerRadius = dp(this@MainActivity, 18).toFloat()
-                setStroke(dp(this@MainActivity, 1), ThemeHelper.mint)
-            }
-        }
-        meshStatus.addView(ImageView(this).apply {
-            setImageResource(R.drawable.mesh_icon)
-            clearColorFilter()
-            contentDescription = "Mesh network"
-        }, LinearLayout.LayoutParams(dp(this, 42), dp(this, 42)))
-        val statusText = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(this@MainActivity, 12), 0, 0, 0)
-        }
-        statusText.addView(text(this, "Mesh Network", 17f, Color.WHITE).apply {
-            gravity = Gravity.START
+        header.addView(btn(this, "●") { showProfile() }, LinearLayout.LayoutParams(dp(this, 42), dp(this, 42)))
+        screen.addView(header)
+        screen.addView(text(this, "NEARBY RADAR", 12f, ThemeHelper.gray).apply {
             typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.18f
+            setPadding(0, dp(this@MainActivity, 5), 0, dp(this@MainActivity, 2))
         })
-        statusText.addView(text(this,
-            "Bluetooth ${btPeers.count { it.isConnected }} • Wi-Fi ${wifiSocket?.peerCount() ?: 0} peers",
-            12f, ThemeHelper.gray).apply { gravity = Gravity.START })
-        meshStatus.addView(statusText, LinearLayout.LayoutParams(0, -2, 1f))
-        root.addView(meshStatus, LinearLayout.LayoutParams(-1, dp(this, 76)).apply {
-            bottomMargin = dp(this@MainActivity, 12)
-        })
-
-        val grid = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            weightSum = 4f
-        }
-        items.chunked(2).forEach { pair ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                weightSum = 2f
+        radarStatus = text(this,
+            if (btPeers.any { it.isConnected }) "Connected • \${connectedNearbyName ?: "NotHING user"}"
+            else "Ready to discover nearby NotHING users", 12f, ThemeHelper.gray)
+        screen.addView(radarStatus)
+        radarView = RadarView(this).apply {
+            setState(false, btPeers.any { it.isConnected }, nearbyDevices.size)
+            contentDescription = "Tap radar to start or stop nearby NotHING discovery"
+            setOnClickListener {
+                animate().scaleX(0.985f).scaleY(0.985f).setDuration(90L).withEndAction {
+                    animate().scaleX(1f).scaleY(1f).setDuration(110L).start()
+                }.start()
+                if (btPeers.any { it.isConnected }) {
+                    Toast.makeText(this@MainActivity, "Already connected", Toast.LENGTH_SHORT).show()
+                } else if (radarScanning) stopRadarScan() else startRadarScan()
             }
-            pair.forEach { tile ->
-                val card = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER
-                    setPadding(dp(this@MainActivity, 8), dp(this@MainActivity, 8),
-                        dp(this@MainActivity, 8), dp(this@MainActivity, 7))
-                    background = GradientDrawable(
-                        GradientDrawable.Orientation.TL_BR,
-                        intArrayOf(Color.rgb(9, 42, 65), Color.rgb(15, 27, 59))
-                    ).apply {
-                        cornerRadius = dp(this@MainActivity, 16).toFloat()
-                        setStroke(dp(this@MainActivity, 1), Color.rgb(0, 170, 220))
-                    }
-                    isClickable = true
-                    isFocusable = true
-                    setOnClickListener { sound.click(); tile.second.invoke() }
-                }
-                card.addView(ImageView(this).apply {
-                    setImageResource(tile.first.third)
-                    clearColorFilter()
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                    contentDescription = tile.first.first
-                }, LinearLayout.LayoutParams(dp(this, 76), dp(this, 76)).apply {
-                    bottomMargin = dp(this@MainActivity, 5)
-                })
-                card.addView(text(this, tile.first.second, 12f, Color.WHITE).apply {
-                    gravity = Gravity.CENTER
-                    maxLines = 1
-                    typeface = Typeface.DEFAULT_BOLD
-                }, LinearLayout.LayoutParams(-1, -2))
-                row.addView(card, LinearLayout.LayoutParams(0, -1, 1f).apply {
-                    if (row.childCount > 0) marginStart = dp(this@MainActivity, 6)
-                    marginEnd = if (row.childCount == 0) dp(this@MainActivity, 3) else 0
-                })
-            }
-            grid.addView(row, LinearLayout.LayoutParams(-1, 0, 1f).apply {
-                bottomMargin = dp(this@MainActivity, 7)
-            })
         }
-        root.addView(grid, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(text(this, "◇  SECURE  •  ENCRYPTED  •  RELIABLE  ◇", 11f, ThemeHelper.mint).apply {
-            setPadding(0, dp(this@MainActivity, 8), 0, dp(this@MainActivity, 5))
-            typeface = Typeface.DEFAULT_BOLD
+        screen.addView(radarView, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+            topMargin = dp(this@MainActivity, 4)
         })
-        setScreen(root)
+        radarUsers = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        renderNearbyUsers()
+        screen.addView(ScrollView(this).apply { addView(radarUsers) },
+            LinearLayout.LayoutParams(-1, dp(this, 76)))
+        screen.addView(text(this, "Tap the radar to discover • Tap again to stop", 11f, ThemeHelper.gray))
+        addBottomNavigation(screen, "home")
+        setScreen(screen)
+        if (hasNearbyPermissions()) nearbyBluetooth.startAdvertising() else requestNearbyPermissions()
     }
 
-    fun showDashboard() {
-        currentScreen = "dashboard"
-        val root = root(this)
-        root.addView(text(this, "Home Dashboard", 24f, ThemeHelper.mint).apply {
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        root.addView(text(this, "NotHING MeshLink • Stay Connected. Anywhere.", 13f, ThemeHelper.gray))
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(this@MainActivity, 14), dp(this@MainActivity, 12),
-                dp(this@MainActivity, 14), dp(this@MainActivity, 12))
+    private fun hasNearbyPermissions(): Boolean =
+        if (Build.VERSION.SDK_INT >= 31) {
+            checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED &&
+                checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED &&
+                checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED
+        } else checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun requestNearbyPermissions() {
+        val needed = if (Build.VERSION.SDK_INT >= 31) arrayOf(
+            Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
+            Manifest.permission.BLUETOOTH_ADVERTISE
+        ) else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        val missing = needed.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 102)
+    }
+
+    private fun startRadarScan() {
+        if (btPeers.any { it.isConnected }) return
+        if (!hasNearbyPermissions()) {
+            requestNearbyPermissions()
+            radarStatus?.text = "Allow Bluetooth permissions, then tap radar again"
+            return
+        }
+        nearbyDevices.clear()
+        renderNearbyUsers()
+        radarScanning = true
+        radarView?.setState(true, false, 0)
+        radarStatus?.text = "Searching for NotHING users…"
+        nearbyBluetooth.startAdvertising()
+        nearbyBluetooth.startScan()
+        if (serverSocket == null) startListen()
+    }
+
+    private fun stopRadarScan() {
+        nearbyBluetooth.stopScan()
+        radarScanning = false
+        radarView?.setState(false, btPeers.any { it.isConnected }, nearbyDevices.size)
+        radarStatus?.text = if (nearbyDevices.isEmpty()) "Radar paused • No users found"
+            else "\${nearbyDevices.size} NotHING user(s) found"
+    }
+
+    private fun renderNearbyUsers() {
+        val list = radarUsers ?: return
+        list.removeAllViews()
+        nearbyDevices.values.forEach { device ->
+            val name = try { device.name?.takeIf { it.isNotBlank() } ?: "NotHING User" }
+                catch (_: SecurityException) { "NotHING User" }
+            list.addView(btn(this, "$name  •  Connect") { connectNearbyDevice(device) },
+                LinearLayout.LayoutParams(-1, dp(this, 38)).apply {
+                    bottomMargin = dp(this@MainActivity, 3)
+                })
+        }
+    }
+
+    private fun connectNearbyDevice(device: BluetoothDevice) {
+        try {
+            if (device.bondState == BluetoothDevice.BOND_BONDED) connectDev(device)
+            else {
+                val started = device.createBond()
+                radarStatus?.text = if (started) "Pairing with NotHING user…" else "Could not start pairing"
+                Toast.makeText(this, "Pair the device, then tap Connect again", Toast.LENGTH_LONG).show()
+            }
+        } catch (_: SecurityException) {
+            requestNearbyPermissions()
+        }
+    }
+
+    fun showProfile() {
+        currentScreen = "profile"
+        val screen = root(this)
+        screen.addView(text(this, "Profile", 23f, Color.WHITE).apply { typeface = Typeface.DEFAULT_BOLD })
+        val nameInput = EditText(this).apply {
+            setSingleLine(true)
+            hint = "Display name"
+            setTextColor(Color.WHITE)
+            setHintTextColor(ThemeHelper.gray)
+            setText(prefs.getString("profile_display_name", "NotHING User"))
             background = GradientDrawable().apply {
                 setColor(ThemeHelper.panel)
-                cornerRadius = dp(this@MainActivity, 16).toFloat()
+                cornerRadius = dp(this@MainActivity, 12).toFloat()
             }
+            setPadding(dp(this@MainActivity, 12), 0, dp(this@MainActivity, 12), 0)
         }
-        panel.addView(text(this,
-            "Bluetooth peers: " + btPeers.count { it.isConnected } + "\n" +
-                "Wi-Fi peers: " + (wifiSocket?.peerCount() ?: 0) + "\n" +
-                "Pending messages: " + MeshOutbox.pending(this).size + "\n" +
-                "Nearby devices: open Radar to scan",
-            14f, Color.WHITE))
-        root.addView(panel, params(this, 126))
-        root.addView(text(this, "Recent Messages", 17f, ThemeHelper.mint).apply {
-            setPadding(0, dp(this@MainActivity, 14), 0, dp(this@MainActivity, 6))
+        screen.addView(nameInput, LinearLayout.LayoutParams(-1, dp(this, 48)).apply {
+            topMargin = dp(this@MainActivity, 18)
         })
-        val recent = history.takeLast(5)
-        root.addView(text(this,
-            if (recent.isEmpty()) "No recent messages yet" else recent.joinToString("\n") {
-                (if (it.first) "You: " else "Peer: ") + it.second.removePrefix("MSG|").take(100)
-            }, 13f, ThemeHelper.gray), LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(btn(this, "Open Chat") { showChat() }, params(this, 48))
-        root.addView(btn(this, "Open Radar") { showRadar() }, params(this, 48))
-        root.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44))
-        setScreen(root)
+        screen.addView(btn(this, "Save Profile") {
+            prefs.edit().putString("profile_display_name",
+                nameInput.text.toString().trim().ifBlank { "NotHING User" }).apply()
+            Toast.makeText(this, "Profile saved on this device", Toast.LENGTH_SHORT).show()
+        }, params(this, 46))
+        screen.addView(text(this, "Local profile • No account required", 12f, ThemeHelper.gray))
+        screen.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
+        addBottomNavigation(screen, "profile")
+        setScreen(screen)
     }
 
     fun showChat() {
@@ -529,7 +603,8 @@ class MainActivity : AppCompatActivity() {
                     messages?.removeAllViews(); history.clear(); ChatStorage.clear(this)
                 }.show()
         }, LinearLayout.LayoutParams(0, dp(this@MainActivity, 42), 1f).apply { marginStart = dp(this@MainActivity, 3) })
-        r.addView(aRow); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 42))
+        r.addView(aRow)
+        addBottomNavigation(r, "chats")
         setScreen(r); checkPerms(false); flushPendingReadReceipts()
     }
 
@@ -1090,7 +1165,7 @@ Offline communication project.""",
                     }.show()
             }, params(this, 46))
         }
-        root.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46))
+        addBottomNavigation(root, "settings")
         setScreen(root)
     }
     fun showAbout() {
