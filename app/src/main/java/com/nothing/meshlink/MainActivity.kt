@@ -153,7 +153,9 @@ class MainActivity : AppCompatActivity() {
             }
         })
         hideSys()
-        if (prefs.getBoolean("policies_accepted", false)) showDashboard() else showWelcome()
+        if (prefs.getBoolean("policies_accepted", false)) {
+            if (intent.getBooleanExtra("open_chat", false)) showChat() else showDashboard()
+        } else showWelcome()
     }
 
     @Deprecated("Deprecated in Android API")
@@ -180,6 +182,14 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Notification permission was not granted", Toast.LENGTH_LONG).show()
                 showNotificationSettings()
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("open_chat", false) && prefs.getBoolean("policies_accepted", false)) {
+            showChat()
         }
     }
 
@@ -1373,6 +1383,9 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(this@MainActivity, 4), 0, dp(this@MainActivity, 4), 0)
             setOnCheckedChangeListener { _, checked ->
                 prefs.edit().putBoolean(key, checked).apply()
+                if (key == "draft_autosave" && !checked) {
+                    prefs.edit().remove("chat_draft").apply()
+                }
                 if (key == "notifications_enabled" && checked && Build.VERSION.SDK_INT >= 33 &&
                     checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 103)
