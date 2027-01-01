@@ -52,6 +52,7 @@ This checklist is intended for the final build only. Do not ask the user to inst
 - [ ] Send text from phone A to phone B and from B to A.
 - [ ] Confirm the receiving message is saved before the sender receives its delivery acknowledgement.
 - [ ] Confirm duplicate packets do not create duplicate message bubbles.
+- [ ] Restart the receiving app and replay the same packet ID; confirm it is acknowledged again without creating a duplicate message.
 - [ ] Send a message while disconnected after a previous peer has been verified; confirm it is saved and queued for that peer.
 - [ ] Reconnect to that same peer; confirm the queued message is delivered.
 - [ ] Disconnect during a send; confirm the outbox retries after reconnect.
