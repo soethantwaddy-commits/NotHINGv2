@@ -10,7 +10,7 @@
 ## Current runtime boundaries
 
 - **UI and navigation:** `MainActivity.kt` owns Welcome, Home/Radar, Chat, Profile, Settings, bottom navigation, permission requests, and the Bluetooth Classic connection lifecycle. The shared bottom navigation is placed as the final fixed child of each main screen.
-- **Nearby discovery:** `NearbyBluetooth.kt` advertises and scans for the NotHING BLE service UUID only while Radar is active.
+- **Nearby discovery:** `NearbyBluetooth.kt` advertises and scans for the NotHING BLE service UUID only while Radar is active. There is no separate visibility toggle; advertising requires the optional Advertise permission.
 - **Radar rendering:** `RadarView.kt` draws the idle, scanning, and connected states. It does not perform Bluetooth I/O.
 - **Peer identity:** `PeerHandshake.kt` keeps Profile User ID separate from Mesh Node ID. It performs a two-step hello/profile exchange over the paired RFCOMM socket; the profile name is sent only after the remote identity hello is accepted.
 - **Message protocol:** `core/mesh/MeshHelper.kt` provides a bounded message envelope, TTL validation, and a bounded duplicate cache. Multi-hop relay is intentionally disabled.

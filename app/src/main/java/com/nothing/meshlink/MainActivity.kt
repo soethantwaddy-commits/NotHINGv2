@@ -177,10 +177,13 @@ class MainActivity : AppCompatActivity() {
             }
             if (scanAndConnectGranted) {
                 if (Build.VERSION.SDK_INT >= 31 &&
-                    prefs.getBoolean("nearby_visible_enabled", true) &&
                     checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) != PackageManager.PERMISSION_GRANTED) {
-                    prefs.edit().putBoolean("nearby_visible_enabled", false).apply()
-                    Toast.makeText(this, "Nearby visibility is off; discovery can still continue", Toast.LENGTH_LONG).show()
+                    Toast.makeText(
+                        this,
+                        tr("Discovery can continue, but this phone will not be visible to others until Advertise permission is enabled.",
+                            "ရှာဖွေနိုင်သော်လည်း Advertise ခွင့်ပြုချက် မဖွင့်မချင်း အခြားဖုန်းများက ဤဖုန်းကို မတွေ့နိုင်ပါ။"),
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
                 startRadarScan()
             } else {
@@ -323,9 +326,7 @@ class MainActivity : AppCompatActivity() {
     private fun hasNearbyPermissions(): Boolean =
         if (Build.VERSION.SDK_INT >= 31) {
             checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED &&
-                checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED &&
-                (!prefs.getBoolean("nearby_visible_enabled", true) ||
-                    checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED)
+                checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
         } else checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     private fun requestNearbyPermissions() {
@@ -333,9 +334,7 @@ class MainActivity : AppCompatActivity() {
             buildList {
                 add(Manifest.permission.BLUETOOTH_SCAN)
                 add(Manifest.permission.BLUETOOTH_CONNECT)
-                if (prefs.getBoolean("nearby_visible_enabled", true)) {
-                    add(Manifest.permission.BLUETOOTH_ADVERTISE)
-                }
+                add(Manifest.permission.BLUETOOTH_ADVERTISE)
             }
         } else listOf(Manifest.permission.ACCESS_FINE_LOCATION)
         val missing = needed.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
@@ -355,7 +354,10 @@ class MainActivity : AppCompatActivity() {
         radarView?.setState(true, false, 0)
         radarStatus?.text = tr("Searching for NotHING users…", "NotHING အသုံးပြုသူများကို ရှာဖွေနေသည်…")
         prefs.getString("last_peer_address", null)?.let { scheduleReconnect(it) }
-        if (prefs.getBoolean("nearby_visible_enabled", true)) nearbyBluetooth.startAdvertising()
+        if (Build.VERSION.SDK_INT < 31 ||
+            checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED) {
+            nearbyBluetooth.startAdvertising()
+        }
         nearbyBluetooth.startScan()
         if (serverSocket == null) startListen()
     }
@@ -1521,8 +1523,10 @@ class MainActivity : AppCompatActivity() {
                 gravity = Gravity.START
                 setTextIsSelectable(true)
             })
-            addSettingsSwitch(content, tr("Allow other NotHING users to discover this phone", "အခြား NotHING အသုံးပြုသူများက ဤဖုန်းကို ရှာတွေ့ခွင့်ပြုရန်"), "nearby_visible_enabled")
-            content.addView(text(this, tr("Your phone is advertised only while Radar search is active.", "Radar ရှာဖွေနေချိန်တွင်သာ ဤဖုန်းကို ရှာတွေ့နိုင်မည်။"), 11f, ThemeHelper.gray))
+            content.addView(text(this, tr(
+                "Nearby visibility is controlled by Radar. Your phone advertises only while Radar search is active and Advertise permission is granted.",
+                "Nearby Visibility ကို Radar က ထိန်းချုပ်သည်။ Radar ရှာဖွေနေချိန်နှင့် Advertise ခွင့်ပြုချက်ရှိချိန်တွင်သာ ဤဖုန်းကို ရှာတွေ့နိုင်မည်။"
+            ), 11f, ThemeHelper.gray))
             content.addView(btn(this, tr("Edit Profile", "Profile ပြင်ရန်")) { showProfile() }, params(this, 44))
         }
     }

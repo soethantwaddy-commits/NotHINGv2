@@ -25,8 +25,8 @@ This checklist is intended for the final build only. Do not ask the user to inst
 
 ## Permission and privacy checks
 
-- [ ] On Android 12+, Radar requests Scan and Connect; Advertise is requested only if Nearby Visibility is enabled.
-- [ ] If Advertise is denied, Radar can still scan and the app turns Nearby Visibility off.
+- [ ] On Android 12+, Radar requests Scan and Connect plus optional Advertise. If Advertise is denied, scanning still works but this phone is not discoverable.
+- [ ] If Advertise is denied, Radar can still scan and clearly explains that this phone is not discoverable.
 - [ ] On Android 11 and earlier, location permission is requested only for Bluetooth discovery.
 - [ ] Notifications permission is requested only after the user enables notifications.
 - [ ] No camera, microphone, contacts, photo-library, broad file access, Wi-Fi, or Internet permission is requested.
