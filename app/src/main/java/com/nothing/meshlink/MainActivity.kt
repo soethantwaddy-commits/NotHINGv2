@@ -570,11 +570,14 @@ class MainActivity : AppCompatActivity() {
         if (serverSocket == null) startListen()
     }
 
-    private fun stopBluetoothListenerIfIdle() {
-        if (btPeers.any { it.isConnected }) return
+    private fun stopBluetoothListener() {
         val listener = serverSocket
         serverSocket = null
         try { listener?.close() } catch (_: Exception) {}
+    }
+
+    private fun stopBluetoothListenerIfIdle() {
+        if (btPeers.none { it.isConnected }) stopBluetoothListener()
     }
 
     private fun stopRadarScan() {
@@ -844,7 +847,7 @@ class MainActivity : AppCompatActivity() {
                 prefs.edit().putString("last_peer_address", address).apply()
             }
             // This is a one-to-one Bluetooth chat; stop accepting additional peers.
-            stopBluetoothListenerIfIdle()
+            stopBluetoothListener()
             reconnectAttempts = 0
             reconnectHandler.removeCallbacksAndMessages(null)
             reconnectScheduled = false
