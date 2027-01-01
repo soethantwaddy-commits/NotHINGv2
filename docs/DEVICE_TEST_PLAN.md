@@ -1,69 +1,88 @@
-# NotHING MeshLink — Device Verification Plan
+# NotHING MeshLink — Final Device Verification Plan
 
-This checklist is for real Android devices. GitHub Actions can compile the APK, but it cannot verify Bluetooth radios, Wi-Fi Direct group behavior, microphone hardware, or multi-hop delivery.
+This checklist is intended for the final build only. Do not ask the user to install or test intermediate builds. CI tests and APK compilation cannot validate Bluetooth radios, Android pairing dialogs, background behavior, or battery use.
 
-## Required test setup
+## Required setup
 
-- At least two Android phones for point-to-point tests.
-- Preferably three phones for relay tests.
-- Test once on Android 8–11, Android 12, and Android 13 or newer if available.
-- Install the same APK build on every test phone.
+- Two physical Android phones with Bluetooth LE and Bluetooth Classic.
+- Install the same final APK on both phones.
+- If possible, test one phone on Android 8–11 and another on Android 12 or newer.
+- For notification permission testing, use Android 13 or newer.
 
-## UI and permissions
+## UI, layout, and navigation
 
-- [ ] Welcome artwork fills the screen; only **Get Started** navigates.
-- [ ] Status and navigation bars remain hidden during app screens.
-- [ ] Home cards open all existing sections.
-- [ ] Bluetooth, location/nearby, and microphone permissions are requested only when needed.
-- [ ] Denying a permission does not crash the app; retry after granting it.
+- [ ] Welcome shows the approved monochrome N-in-circle logo.
+- [ ] Home shows the large Radar instead of center menu grids.
+- [ ] Radar is idle and still until tapped.
+- [ ] Tapping Radar starts the scan animation; tapping again stops it.
+- [ ] A connected Radar remains still and shows the local user and connected peer.
+- [ ] Tapping Radar while connected does not start another scan.
+- [ ] Home / Chats / Profile / Settings navigation stays fixed at the same bottom position.
+- [ ] Settings and Chat navigation do not float, shift, or disappear.
+- [ ] Screen padding and shared layout spacing remain consistent.
+- [ ] Switching Dark / Light / System themes updates every main screen.
+- [ ] Switching Myanmar / English (UK) updates the main navigation, Radar, Chat, Profile, and Settings labels.
 
-## Bluetooth Classic
+## Permission and privacy checks
 
-- [ ] Pair two phones in Android Settings.
-- [ ] Start **Listen BT** on phone A and connect from phone B using **Paired BT**.
-- [ ] Send text in both directions.
-- [ ] Connect a second peer to the listening phone and confirm both can exchange messages.
-- [ ] Turn Bluetooth off/on and confirm the UI reports disconnects without crashing.
+- [ ] On Android 12+, Radar requests Scan and Connect; Advertise is requested only if Nearby Visibility is enabled.
+- [ ] If Advertise is denied, Radar can still scan and the app turns Nearby Visibility off.
+- [ ] On Android 11 and earlier, location permission is requested only for Bluetooth discovery.
+- [ ] Notifications permission is requested only after the user enables notifications.
+- [ ] No camera, microphone, contacts, photo-library, broad file access, Wi-Fi, or Internet permission is requested.
+- [ ] Denying optional permissions does not crash the app.
+- [ ] Leaving Home or pausing the app stops BLE scan and advertising.
+- [ ] BLE discovery does not reveal the Android hardware name or profile name before the NotHING handshake.
 
-## Wi-Fi Direct
+## Bluetooth discovery, pairing, and identity
 
-- [ ] Discover nearby Wi-Fi Direct peers.
-- [ ] Connect the phones and confirm connection status updates.
-- [ ] Start **Host Wi-Fi chat** on the group owner and **Join Wi-Fi chat** on the other phone.
-- [ ] Send text and image messages.
-- [ ] Connect more than one Wi-Fi client to the group owner and check message fan-out.
+- [ ] Start Radar on both phones and confirm each can discover the other.
+- [ ] Disable Nearby Visibility on one phone; confirm it can scan but is not advertised to the other.
+- [ ] Tap Connect and confirm Android pairing begins when the phones are not already bonded.
+- [ ] Confirm the app connects automatically after pairing succeeds, without requiring a second Connect tap.
+- [ ] Confirm non-NotHING devices or malformed app handshakes are rejected.
+- [ ] Confirm the profile display name appears only after the two-step NotHING identity/profile handshake.
+- [ ] Confirm the User ID and Mesh Node ID are distinct and stable across app restarts.
+- [ ] Confirm only one active peer is accepted.
 
-## Mesh relay and message state
+## Text messaging and storage
 
-- [ ] Connect A↔B and B↔C using available transports.
-- [ ] Send a broadcast from A and confirm C receives it through B.
-- [ ] Confirm duplicate packets do not create duplicate chat bubbles.
-- [ ] Send while offline, reconnect, and confirm queued text/image messages are retried.
-- [ ] Confirm delivery acknowledgement appears after a peer receives a message.
-- [ ] Open the receiving chat and confirm read receipts reach the sender.
+- [ ] Send text from phone A to phone B and from B to A.
+- [ ] Confirm the receiving message is saved before the sender receives its delivery acknowledgement.
+- [ ] Confirm duplicate packets do not create duplicate message bubbles.
+- [ ] Send a message while disconnected after a previous peer has been verified; confirm it is saved and queued for that peer.
+- [ ] Reconnect to that same peer; confirm the queued message is delivered.
+- [ ] Disconnect during a send; confirm the outbox retries after reconnect.
+- [ ] Close and reopen the app; confirm chat history remains.
+- [ ] Connect to a second peer; confirm each peer has a separate conversation history.
+- [ ] Reconnect to the first peer; confirm its previous conversation returns.
+- [ ] Confirm messages larger than the 8 KB UTF-8 limit are rejected clearly.
+- [ ] Confirm local message history and pending packets remain encrypted at rest.
 
-## Security and storage
+## Shared-key security
 
-- [ ] Set the same shared passphrase (12+ characters) on two phones.
-- [ ] Confirm text and image messages decrypt on the phone with the same key.
-- [ ] Confirm a phone with a different or missing key cannot read encrypted messages.
-- [ ] Confirm chat history and pending-message data remain available after app restart.
-- [ ] Confirm file and voice-note transfers are treated as unencrypted until file encryption is added.
+- [ ] Set the same strong shared key on both phones and confirm the identity/profile handshake succeeds.
+- [ ] Confirm text messages are readable on both phones when keys match.
+- [ ] Change or remove the key on one phone; confirm the handshake/message is rejected.
+- [ ] Confirm encryption failure never silently falls back to plaintext.
+- [ ] Confirm the profile name is not sent before the app identity hello is accepted.
 
-## File transfer and voice notes
+## Notifications
 
-- [ ] Transfer a small document and image.
-- [ ] Transfer a file larger than 10 MB.
-- [ ] Transfer a file near the 100 MB limit.
-- [ ] Confirm files arrive in the app-specific Downloads/NotHING_Received folder.
-- [ ] Start and stop a voice note; confirm the audio file reaches the other phone.
-- [ ] Deny microphone permission and confirm the app remains usable.
-- [ ] Interrupt a file transfer and document the incomplete-transfer behavior; resume/retry is not implemented yet.
+- [ ] Enable notifications and grant Android notification permission when prompted.
+- [ ] Receive a message while the app is in the background; confirm a notification appears.
+- [ ] Tap the notification; confirm the Chat screen opens.
+- [ ] Disable message preview or enable Hide message content; confirm the message text is hidden.
+- [ ] Enable Do Not Disturb; confirm message and connection notifications are suppressed.
+- [ ] Toggle vibration and confirm the new notification channel behavior.
+- [ ] Confirm no custom sound plays before the approved sound pack is integrated.
 
-## Background and battery behavior
+## Background and battery
 
-- [ ] Keep a connection active while switching briefly to another app.
-- [ ] Confirm what happens when the screen turns off and when Android reclaims the app.
-- [ ] Record battery use during a longer session.
+- [ ] Keep a verified Bluetooth connection active while switching to another app.
+- [ ] Receive a message while the app is backgrounded and note whether Android delivers it.
+- [ ] Turn the screen off for an extended period and record whether the connection remains active.
+- [ ] Force-stop or reclaim the app and confirm the documented reconnect behavior.
+- [ ] Record battery use during a 30-minute connected session.
 
-**Current verification status:** GitHub Actions debug APK builds have succeeded on this branch. The device checklist above has not been run because physical multi-phone testing is not available from the CI environment.
+**Verification status:** Not yet run on physical devices. The automated test and final APK workflow must pass before requesting this checklist from the user.
