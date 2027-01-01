@@ -205,6 +205,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         reconnectHandler.removeCallbacksAndMessages(null)
+        try { bondReceiver?.let { unregisterReceiver(it) } } catch (_: Exception) {}
+        bondReceiver = null
         try { wifiSocket?.close() } catch (_: Exception) {}
         btPeers.toList().forEach { try { it.close() } catch (_: Exception) {} }; btPeers.clear()
         try { btSocket?.close() } catch (_: Exception) {}
@@ -295,7 +297,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun scheduleReconnect(address: String) {
-        if (!appResumed || address.isBlank() || reconnectScheduled ||
+        if (!appResumed || !hasNearbyPermissions() || address.isBlank() || reconnectScheduled ||
             prefs.getString("last_peer_address", null) != address ||
             btPeers.any { it.isConnected }) return
         val delays = longArrayOf(2_000L, 4_000L, 8_000L, 15_000L, 30_000L)
@@ -607,6 +609,7 @@ class MainActivity : AppCompatActivity() {
         radarScanning = true
         radarView?.setState(true, false, 0)
         radarStatus?.text = "Searching for NotHING users…"
+        prefs.getString("last_peer_address", null)?.let { scheduleReconnect(it) }
         if (prefs.getBoolean("nearby_visible_enabled", true)) nearbyBluetooth.startAdvertising()
         nearbyBluetooth.startScan()
         if (serverSocket == null) startListen()
