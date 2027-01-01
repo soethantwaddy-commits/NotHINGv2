@@ -22,7 +22,7 @@ class RadarView(context: Context) : View(context) {
         strokeWidth = dp(1.5f)
     }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
+        color = ThemeHelper.textPrimary
         style = Paint.Style.FILL
     }
     private val mutedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

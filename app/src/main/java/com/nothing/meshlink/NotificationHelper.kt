@@ -14,6 +14,7 @@ class NotificationHelper(private val context: Context) {
     }
 
     private val preferences = context.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
+    private val isMyanmar: Boolean get() = preferences.getString("app_lang", "en-GB") == "my"
 
     fun showIncomingMessage(message: String) {
         if (!preferences.getBoolean("notifications_enabled", false) ||
@@ -22,8 +23,10 @@ class NotificationHelper(private val context: Context) {
         val hidden = preferences.getBoolean("hide_notification_content", false) ||
             !preferences.getBoolean("notification_preview", true)
         show(
-            title = "NotHING • New message",
-            body = if (hidden) "You received a message" else message.take(180),
+            title = if (isMyanmar) "NotHING • မက်ဆေ့ချ်အသစ်" else "NotHING • New message",
+            body = if (hidden) {
+                if (isMyanmar) "မက်ဆေ့ချ်အသစ် ရရှိထားသည်" else "You received a message"
+            } else message.take(180),
             notificationId = (System.currentTimeMillis() and 0x7fffffff).toInt()
         )
     }
@@ -33,8 +36,8 @@ class NotificationHelper(private val context: Context) {
             !preferences.getBoolean("notify_connection", true) ||
             preferences.getBoolean("notification_dnd", false)) return
         show(
-            title = "Bluetooth connected",
-            body = "Connected to $peerName",
+            title = if (isMyanmar) "ဘလူးတုသ် ချိတ်ဆက်ပြီးပါပြီ" else "Bluetooth connected",
+            body = if (isMyanmar) "$peerName နှင့် ချိတ်ဆက်ထားသည်" else "Connected to $peerName",
             notificationId = 2002
         )
     }
@@ -44,8 +47,8 @@ class NotificationHelper(private val context: Context) {
             !preferences.getBoolean("notify_connection", true) ||
             preferences.getBoolean("notification_dnd", false)) return
         show(
-            title = "Bluetooth disconnected",
-            body = "Connection to $peerName was lost",
+            title = if (isMyanmar) "ဘလူးတုသ် ပြတ်တောက်သွားသည်" else "Bluetooth disconnected",
+            body = if (isMyanmar) "$peerName နှင့် ချိတ်ဆက်မှု ပြတ်တောက်သွားသည်" else "Connection to $peerName was lost",
             notificationId = 2003
         )
     }
