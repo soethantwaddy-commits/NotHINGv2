@@ -1,12 +1,12 @@
 package com.nothing.meshlink.ui.theme
 
-import android.graphics.Color
+import com.nothing.meshlink.ThemeHelper
 
 object DesignTokens {
-    val BACKGROUND: Int = Color.BLACK
-    val PANEL: Int = Color.rgb(23, 23, 23)
-    val TEXT_PRIMARY: Int = Color.WHITE
-    val TEXT_SECONDARY: Int = Color.rgb(160, 160, 160)
-    val ACCENT_MINT: Int = Color.WHITE
-    val DIVIDER: Int = Color.rgb(58, 58, 58)
+    val BACKGROUND: Int get() = ThemeHelper.dark
+    val PANEL: Int get() = ThemeHelper.panel
+    val TEXT_PRIMARY: Int get() = ThemeHelper.textPrimary
+    val TEXT_SECONDARY: Int get() = ThemeHelper.gray
+    val ACCENT_MINT: Int get() = ThemeHelper.mint
+    val DIVIDER: Int get() = ThemeHelper.border
 }

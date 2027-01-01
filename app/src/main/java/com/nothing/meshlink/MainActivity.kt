@@ -25,8 +25,6 @@ import android.widget.*
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AppCompatDelegate
-import androidx.core.os.LocaleListCompat
 import com.nothing.meshlink.ThemeHelper.btn
 import com.nothing.meshlink.ThemeHelper.dp
 import com.nothing.meshlink.ThemeHelper.params
