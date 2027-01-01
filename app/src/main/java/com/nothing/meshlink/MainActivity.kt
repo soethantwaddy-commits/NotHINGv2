@@ -757,7 +757,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun flushOutbox() {
-        if (btPeers.none { it.isConnected } && (wifiSocket?.peerCount() ?: 0) == 0) return
+        if (btPeers.none { it.isConnected }) return
         val pending = MeshOutbox.pending(this)
         pending.forEach { packet ->
             MeshHelper.parse(packet)?.let { MeshHelper.fresh(it[1]) }
