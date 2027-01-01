@@ -94,6 +94,7 @@ class MainActivity : AppCompatActivity() {
                 if (scanFailed) {
                     radarScanning = false
                     nearbyBluetooth.stopAll()
+                    stopBluetoothListenerIfIdle()
                     radarView?.setState(false, btPeers.any { it.isConnected }, nearbyDevices.size)
                 }
             }
@@ -188,7 +189,7 @@ class MainActivity : AppCompatActivity() {
         if (::wifiHelper.isInitialized) wifiHelper.unregister()
         radar.stop(adapter)
         nearbyBluetooth.stopAll()
-        if (btPeers.isEmpty()) stopBluetoothListenerIfIdle()
+        if (verifiedPeerNames.isEmpty()) stopBluetoothListener()
         radarScanning = false
         radarView?.setState(false, btPeers.any { it.isConnected }, nearbyDevices.size)
         super.onPause()
@@ -907,6 +908,10 @@ class MainActivity : AppCompatActivity() {
                 if (currentScreen == "chat") status?.text = "Bluetooth connection ended"
             }
         } finally {
+            val disconnectedPeerName = if (address.isNotBlank()) verifiedPeerNames[address] else null
+            if (!disconnectedPeerName.isNullOrBlank() && !appResumed) {
+                notificationHelper.showDisconnected(disconnectedPeerName)
+            }
             btPeers.remove(socket)
             if (address.isNotBlank()) verifiedPeerNames.remove(address)
             try { socket.close() } catch (_: Exception) {}

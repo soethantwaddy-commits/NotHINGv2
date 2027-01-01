@@ -39,6 +39,17 @@ class NotificationHelper(private val context: Context) {
         )
     }
 
+    fun showDisconnected(peerName: String) {
+        if (!preferences.getBoolean("notifications_enabled", false) ||
+            !preferences.getBoolean("notify_connection", true) ||
+            preferences.getBoolean("notification_dnd", false)) return
+        show(
+            title = "Bluetooth disconnected",
+            body = "Connection to $peerName was lost",
+            notificationId = 2003
+        )
+    }
+
     private fun show(title: String, body: String, notificationId: Int) {
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
@@ -62,12 +73,10 @@ class NotificationHelper(private val context: Context) {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
+        val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+            (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
         val pendingIntent = PendingIntent.getActivity(
-            context,
-            notificationId,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or
-                if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
+            context, notificationId, intent, pendingFlags
         )
         val builder = if (Build.VERSION.SDK_INT >= 26) {
             Notification.Builder(context, CHANNEL_ID)
