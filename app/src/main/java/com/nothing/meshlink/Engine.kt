@@ -315,17 +315,27 @@ object MeshOutbox {
     private const val LEGACY_KEY = "mesh_pending_packets"
 
     @Synchronized
-    fun enqueue(ctx: Context, packet: String) {
-        val messageId = MeshHelper.parse(packet)?.get(1) ?: return
-        val encrypted = LocalVault.encrypt(packet) ?: return
+    fun enqueue(ctx: Context, packet: String): Boolean {
+        val messageId = MeshHelper.parse(packet)?.get(1) ?: return false
+        val encrypted = LocalVault.encrypt(packet) ?: return false
         val values = ContentValues().apply {
             put("message_id", messageId)
             put("packet", encrypted)
             put("created_at", System.currentTimeMillis())
         }
-        MessageDatabase.writable(ctx).insertWithOnConflict(
-            "pending_packets", null, values, SQLiteDatabase.CONFLICT_IGNORE
-        )
+        return try {
+            val db = MessageDatabase.writable(ctx)
+            val inserted = db.insertWithOnConflict(
+                "pending_packets", null, values, SQLiteDatabase.CONFLICT_IGNORE
+            )
+            if (inserted != -1L) true
+            else db.query(
+                "pending_packets", arrayOf("message_id"), "message_id = ?",
+                arrayOf(messageId), null, null, null
+            ).use { it.moveToFirst() }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     @Synchronized

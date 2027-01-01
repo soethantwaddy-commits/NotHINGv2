@@ -994,7 +994,10 @@ class MainActivity : AppCompatActivity() {
         if (parsed != null) {
             MeshHelper.fresh(parsed[1])
             if (payload.startsWith("MSG|") || payload.startsWith("MSG64|") || payload.startsWith("IMG|")) {
-                MeshOutbox.enqueue(this, packet)
+                if (!MeshOutbox.enqueue(this, packet)) {
+                    status?.post { status?.text = "Could not securely queue this message" }
+                    return false
+                }
             }
         }
         val transportAccepted = sendPacket(packet, waitForWrite)
