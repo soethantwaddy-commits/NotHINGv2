@@ -16,7 +16,7 @@
 - **Message protocol:** `core/mesh/MeshHelper.kt` provides a bounded message envelope, TTL validation, and a bounded duplicate cache. Multi-hop relay is intentionally disabled.
 - **Security:** `core/security/MessageCrypto.kt` provides optional shared-key AES-GCM payload encryption. Local history and queued packets use Android Keystore-backed encryption in `Engine.kt`.
 - **Persistence:** SQLite stores per-peer conversation history and the durable pending outbox. Outgoing message history and its queued packet are written in one database transaction. Incoming messages are persisted before delivery acknowledgement.
-- **Notifications and background lifetime:** `NotificationHelper.kt` provides opt-in message and connection notifications with preview hiding, DND, and vibration preferences. `BluetoothConnectionService.kt` displays a silent foreground-service notification while a verified RFCOMM session is active and keeps the process at foreground-service priority.
+- **Notifications and background lifetime:** `NotificationHelper.kt` provides opt-in message and connection notifications with preview hiding, DND, and vibration preferences. `BluetoothConnectionService.kt` displays a silent foreground-service notification and keeps the process at foreground-service priority when the user enables background connection in Chat Settings.
 
 ## Message delivery path
 
@@ -36,7 +36,7 @@
 
 ## Known architectural limitations
 
-- Bluetooth Classic socket ownership and the reader/writer lifecycle still reside in `MainActivity.kt`. The foreground service keeps the process active but does not own the socket session or independently recover it after Activity/task recreation.
+- Bluetooth Classic socket ownership and the reader/writer lifecycle still reside in `MainActivity.kt`. The opt-in foreground service keeps the process active but does not own the socket session or independently recover it after Activity/task recreation.
 - Automatic reconnect currently operates while the app is foregrounded. Force-stop and aggressive OEM battery management can still terminate the connection.
 - The optional shared key is manually configured. There is no public-key exchange or key-fingerprint verification.
 - Only one active peer is supported at a time.

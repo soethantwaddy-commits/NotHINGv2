@@ -79,8 +79,10 @@ This checklist is intended for the final build only. Do not ask the user to inst
 
 ## Background and battery
 
+- [ ] Enable **Keep Bluetooth active in background** in Chat Settings.
 - [ ] Keep a verified Bluetooth connection active while switching to another app.
 - [ ] Confirm the silent NotHING Bluetooth foreground-service notification appears.
+- [ ] Disable the setting and confirm the service notification disappears.
 - [ ] Tap the service notification and confirm Chat opens.
 - [ ] Receive a message while the app is backgrounded and confirm the message notification appears when enabled.
 - [ ] Turn the screen off for an extended period and record whether the connection remains active.
