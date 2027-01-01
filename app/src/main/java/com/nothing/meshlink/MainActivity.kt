@@ -76,7 +76,12 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 if (currentScreen == "home") {
                     try { nearbyDevices[device.address] = device } catch (_: SecurityException) {}
-                    radarView?.setState(radarScanning, btPeers.any { it.isConnected }, nearbyDevices.size)
+                    radarView?.setState(
+                radarScanning,
+                btPeers.any { it.isConnected },
+                nearbyDevices.size,
+                connectedNearbyName ?: prefs.getString("last_peer_display_name", null)
+            )
                     renderNearbyUsers()
                     radarStatus?.text = tr("${nearbyDevices.size} NotHING user(s) found", "NotHING အသုံးပြုသူ ${nearbyDevices.size} ဦး တွေ့ရှိသည်")
                 }
@@ -94,7 +99,7 @@ class MainActivity : AppCompatActivity() {
                     radarScanning = false
                     nearbyBluetooth.stopAll()
                     stopBluetoothListenerIfIdle()
-                    radarView?.setState(false, btPeers.any { it.isConnected }, nearbyDevices.size)
+                    radarView?.setState(false, btPeers.any { it.isConnected }, nearbyDevices.size, connectedNearbyName)
                 }
             }
         })
@@ -1101,7 +1106,7 @@ class MainActivity : AppCompatActivity() {
                 nearbyBluetooth.stopAll()
                 nearbyDevices.clear()
                 radarUsers?.removeAllViews()
-                radarView?.setState(false, true, 0)
+                radarView?.setState(false, true, 0, identity.displayName)
                 connectedNearbyName = identity.displayName
                 startBluetoothForegroundService(identity.displayName)
                 radarStatus?.text = tr("Connected • ${identity.displayName}", "ချိတ်ဆက်ထားသည် • ${identity.displayName}")
@@ -1135,7 +1140,7 @@ class MainActivity : AppCompatActivity() {
                 if (btPeers.isEmpty()) {
                     stopBluetoothForegroundService()
                     connectedNearbyName = null
-                    radarView?.setState(false, false, nearbyDevices.size)
+                    radarView?.setState(false, false, nearbyDevices.size, null)
                     if (currentScreen == "home") radarStatus?.text = tr("Disconnected • Tap radar to search again", "ချိတ်ဆက်မှု ပြတ်တောက်သည် • ပြန်ရှာရန် Radar ကိုနှိပ်ပါ")
                     if (currentScreen == "chat") status?.text = tr("Bluetooth disconnected", "Bluetooth ချိတ်ဆက်မှု ပြတ်တောက်သွားသည်")
                     val saved = prefs.getString("last_peer_address", null)

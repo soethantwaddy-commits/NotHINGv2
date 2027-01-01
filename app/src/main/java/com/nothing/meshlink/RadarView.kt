@@ -35,11 +35,13 @@ class RadarView(context: Context) : View(context) {
     var connected = false
         private set
     private var peerCount = 0
+    private var connectedPeerName: String? = null
 
-    fun setState(isScanning: Boolean, isConnected: Boolean, count: Int) {
+    fun setState(isScanning: Boolean, isConnected: Boolean, count: Int, peerName: String? = null) {
         scanning = isScanning
         connected = isConnected
         peerCount = count
+        connectedPeerName = peerName?.take(32)
         invalidate()
     }
 
@@ -87,7 +89,7 @@ class RadarView(context: Context) : View(context) {
                 .getString("app_lang", "en-GB") == "my"
             canvas.drawText(if (isMyanmar) "သင်" else "YOU", cx, cy + dp(24f), mutedPaint)
             canvas.drawText(
-                if (isMyanmar) "ချိတ်ဆက်" else "CONNECTED",
+                connectedPeerName?.take(10) ?: if (isMyanmar) "ချိတ်ဆက်" else "CONNECTED",
                 cx + radius * 0.55f,
                 cy - radius * 0.48f - dp(17f),
                 mutedPaint
