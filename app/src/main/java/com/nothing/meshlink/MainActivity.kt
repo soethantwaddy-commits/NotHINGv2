@@ -457,7 +457,7 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("Terms & Conditions")
-                    .setMessage("NotHING MeshLink is an offline communication app. You are responsible for the content you send and for obtaining permission before sharing another person's content. Do not use the app to harass, threaten, deceive, or distribute unlawful content. Connections depend on device compatibility, radio range, Android permissions, and network conditions. Delivery is not guaranteed. Use the app lawfully and respectfully.")
+                    .setMessage("NotHING MeshLink is an offline Bluetooth text-messaging app. You are responsible for the content you send and for obtaining permission before sharing another person's content. Do not use the app to harass, threaten, deceive, or distribute unlawful content. Connections depend on device compatibility, Bluetooth radio range, pairing, and Android permissions. Message delivery may be delayed or fail if a device is unavailable. Use the app lawfully and respectfully.")
                     .setPositiveButton("Close", null).show()
             }
         }
@@ -468,7 +468,7 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("Privacy Policy")
-                    .setMessage("The app is designed for direct device-to-device communication. It does not require an account to use its local Bluetooth and Wi-Fi Direct features. Chat history, contacts, settings, and pending message data are stored locally on this device. Android system permissions are used for related app features. Local app data is protected using Android Keystore-backed encryption. Optional shared-key encryption protects text and image messages when enabled; file and voice-note transfers are not protected by that shared key.")
+                    .setMessage("NotHING MeshLink is designed for direct Bluetooth communication and does not require an online account or cloud service. Chat history and pending messages are stored on this device using Android Keystore-backed encryption. Nearby discovery uses Bluetooth Low Energy only while Radar search is active. Your profile name is shared only after the NotHING app handshake. Bluetooth permissions are requested when you start Radar; notifications are optional. Optional shared-key encryption protects message payloads when enabled on both devices. The app does not upload your chat history to a server.")
                     .setPositiveButton("Close", null).show()
             }
         }
