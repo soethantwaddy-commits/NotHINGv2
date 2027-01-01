@@ -18,9 +18,17 @@ object ProfileIdentity {
     fun userId(context: Context): String {
         val prefs = context.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
         val existing = prefs.getString(USER_ID_KEY, null)
-        if (!existing.isNullOrBlank()) return existing
-        val created = UUID.randomUUID().toString()
-        prefs.edit().putString(USER_ID_KEY, created).commit()
+        if (!existing.isNullOrBlank() && existing != MeshHelper.nodeId(context)) {
+            try {
+                UUID.fromString(existing)
+                return existing
+            } catch (_: Exception) { }
+        }
+        var created = UUID.randomUUID().toString()
+        while (created == MeshHelper.nodeId(context)) created = UUID.randomUUID().toString()
+        if (!prefs.edit().putString(USER_ID_KEY, created).commit()) {
+            throw IllegalStateException("Could not persist the local Profile User ID")
+        }
         return created
     }
 }
@@ -77,8 +85,8 @@ object PeerHandshake {
     }
 
     fun createProfile(context: Context, displayName: String): String? {
-        val safeName = displayName.trim().replace(Regex("[\\r\\n|]"), " ").take(32)
-            .ifBlank { "NotHING User" }
+        val safeName = displayName.trim().filterNot { it.isISOControl() }
+            .replace("|", " ").take(32).ifBlank { "NotHING User" }
         val encodedName = Base64.encodeToString(safeName.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
         val protected = protect(context, "NHLINK_PROFILE|1|$encodedName") ?: return null
         return encodeLine(PROFILE_PREFIX, protected)

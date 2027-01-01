@@ -17,9 +17,16 @@ object MeshHelper {
     fun nodeId(ctx: Context): String {
         val prefs = ctx.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
         val saved = prefs.getString(ID_KEY, null)
-        if (!saved.isNullOrBlank()) return saved
+        if (!saved.isNullOrBlank()) {
+            try {
+                UUID.fromString(saved)
+                return saved
+            } catch (_: Exception) { }
+        }
         val created = UUID.randomUUID().toString()
-        prefs.edit().putString(ID_KEY, created).apply()
+        if (!prefs.edit().putString(ID_KEY, created).commit()) {
+            throw IllegalStateException("Could not persist the local Mesh Node ID")
+        }
         return created
     }
 

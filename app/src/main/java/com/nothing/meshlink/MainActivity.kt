@@ -748,6 +748,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ThemeHelper.textPrimary)
             setHintTextColor(ThemeHelper.gray)
             setText(prefs.getString("profile_display_name", "NotHING User"))
+            filters = arrayOf(android.text.InputFilter.LengthFilter(32))
             background = GradientDrawable().apply {
                 setColor(ThemeHelper.panel)
                 cornerRadius = dp(this@MainActivity, 12).toFloat()
