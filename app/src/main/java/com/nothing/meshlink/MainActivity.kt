@@ -130,11 +130,11 @@ class MainActivity : AppCompatActivity() {
                 val address = try { device.address } catch (_: SecurityException) { return }
                 if (state == BluetoothDevice.BOND_BONDED && pendingBondAddress == address) {
                     pendingBondAddress = null
-                    radarStatus?.text = "Paired • Connecting to NotHING user…"
+                    radarStatus?.text = tr("Paired • Connecting to NotHING user…", "Pairing ပြီးပါပြီ • NotHING အသုံးပြုသူထံ ချိတ်ဆက်နေသည်…")
                     connectDev(device)
                 } else if (state == BluetoothDevice.BOND_NONE && pendingBondAddress == address) {
                     pendingBondAddress = null
-                    radarStatus?.text = "Pairing cancelled"
+                    radarStatus?.text = tr("Pairing cancelled", "Pairing ပယ်ဖျက်လိုက်သည်")
                 }
             }
         }
