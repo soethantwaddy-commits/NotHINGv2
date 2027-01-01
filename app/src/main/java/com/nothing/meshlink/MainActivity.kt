@@ -1077,6 +1077,8 @@ class MainActivity : AppCompatActivity() {
                     .apply()
             }
             connectedPeerNodeId = identity.nodeId
+            radarScanning = false
+            nearbyBluetooth.stopAll()
             val peerHistory = ChatStorage.load(this, identity.userId).filterNot {
                 it.second.startsWith("IMG|") || it.second.startsWith("FILE_") ||
                     it.second.startsWith("🎤 Voice note")
