@@ -49,7 +49,6 @@ class MainActivity : AppCompatActivity() {
     val localUserId by lazy { ProfileIdentity.userId(this) }
     var serverSocket: BluetoothServerSocket? = null
     var currentScreen = "welcome"
-    var wifiSocket: WifiSocketHelper? = null
     var status: TextView? = null
     var messages: LinearLayout? = null
     var input: EditText? = null
@@ -102,7 +101,6 @@ class MainActivity : AppCompatActivity() {
     }
     val history = mutableListOf<Pair<Boolean, String>>()
     lateinit var sound: SoundManager
-    lateinit var wifiHelper: WifiDirectHelper
     private val packetExecutor = Executors.newSingleThreadExecutor()
     private val notificationHelper by lazy { NotificationHelper(this) }
     val prefs by lazy { getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE) }
@@ -113,7 +111,6 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         ThemeHelper.apply(this, prefs.getString("theme_mode", "dark"))
         sound = SoundManager(this); sound.enabled = prefs.getBoolean("sound_enabled", true)
-        wifiHelper = WifiDirectHelper(this).also { it.init() }
         history.addAll(ChatStorage.load(this).filterNot {
             it.second.startsWith("IMG|") || it.second.startsWith("FILE_") ||
                 it.second.startsWith("🎤 Voice note")
@@ -196,7 +193,6 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         appResumed = true
-        if (::wifiHelper.isInitialized) wifiHelper.register()
         if (btPeers.any { it.isConnected }) flushOutbox()
         else prefs.getString("last_peer_address", null)?.let { scheduleReconnect(it) }
     }
@@ -207,7 +203,6 @@ class MainActivity : AppCompatActivity() {
         reconnectScheduled = false
         reconnectRunnable = null
         outboxRetryRunnable = null
-        if (::wifiHelper.isInitialized) wifiHelper.unregister()
         radar.stop(adapter)
         nearbyBluetooth.stopAll()
         if (verifiedPeerNames.isEmpty()) stopBluetoothListener()
@@ -220,7 +215,6 @@ class MainActivity : AppCompatActivity() {
         reconnectHandler.removeCallbacksAndMessages(null)
         try { bondReceiver?.let { unregisterReceiver(it) } } catch (_: Exception) {}
         bondReceiver = null
-        try { wifiSocket?.close() } catch (_: Exception) {}
         btPeers.toList().forEach { try { it.close() } catch (_: Exception) {} }; btPeers.clear()
         try { btSocket?.close() } catch (_: Exception) {}
         try { serverSocket?.close() } catch (_: Exception) {}
@@ -283,330 +277,6 @@ class MainActivity : AppCompatActivity() {
         else -> message
     }
 
-
-    fun checkPerms(includeWifi: Boolean = false) {
-        val permissions = mutableListOf<String>()
-        if (Build.VERSION.SDK_INT >= 31) {
-            permissions.add(Manifest.permission.BLUETOOTH_CONNECT)
-            permissions.add(Manifest.permission.BLUETOOTH_SCAN)
-            permissions.add(Manifest.permission.BLUETOOTH_ADVERTISE)
-        }
-        if (includeWifi || Build.VERSION.SDK_INT < 31) {
-            permissions.add(Manifest.permission.ACCESS_FINE_LOCATION)
-        }
-        if (includeWifi && Build.VERSION.SDK_INT >= 33 && applicationInfo.targetSdkVersion >= 33) {
-            permissions.add(Manifest.permission.NEARBY_WIFI_DEVICES)
-        }
-        val missing = permissions.distinct().filter {
-            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
-        }
-        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 100)
-    }
-    fun exitDialog() {
-        AlertDialog.Builder(this).setTitle("Exit").setMessage("Exit app?").setPositiveButton("Yes") { _, _ -> finish() }.setNegativeButton("No", null).show()
-    }
-
-    private fun sendPeerHello(socket: BluetoothSocket): Boolean {
-        val line = PeerHandshake.createHello(
-            this,
-            localUserId,
-            localNodeId,
-            prefs.getString("profile_display_name", "NotHING User") ?: "NotHING User"
-        ) ?: return false
-        return try {
-            synchronized(socket) {
-                socket.outputStream.write((line + "\n").toByteArray(Charsets.UTF_8))
-                socket.outputStream.flush()
-            }
-            true
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    private fun scheduleReconnect(address: String) {
-        if (!appResumed || !hasNearbyPermissions() || address.isBlank() || reconnectScheduled ||
-            prefs.getString("last_peer_address", null) != address ||
-            btPeers.any { it.isConnected }) return
-        val delays = longArrayOf(2_000L, 4_000L, 8_000L, 15_000L, 30_000L)
-        val delay = delays[reconnectAttempts.coerceAtMost(delays.lastIndex)]
-        reconnectAttempts = (reconnectAttempts + 1).coerceAtMost(delays.lastIndex)
-        reconnectScheduled = true
-        val retry = Runnable {
-            reconnectRunnable = null
-            reconnectScheduled = false
-            if (!appResumed || btPeers.any { it.isConnected }) return@Runnable
-            try {
-                val device = adapter?.getRemoteDevice(address)
-                if (device == null) {
-                    status?.text = tr("Saved Bluetooth device is unavailable", "သိမ်းထားသော Bluetooth စက်ကို မတွေ့ပါ")
-                } else if (device.bondState == BluetoothDevice.BOND_BONDED) {
-                    val message = tr("Reconnecting to your last NotHING chat…", "နောက်ဆုံး NotHING Chat သို့ ပြန်ချိတ်ဆက်နေသည်…")
-                    status?.text = message
-                    radarStatus?.text = message
-                    connectDev(device)
-                } else {
-                    status?.text = tr("Pair with the previous device to reconnect", "ပြန်ချိတ်ဆက်ရန် ယခင်စက်နှင့် Pair လုပ်ပါ")
-                }
-            } catch (_: SecurityException) {
-                status?.text = tr("Bluetooth permission is required to reconnect", "ပြန်ချိတ်ဆက်ရန် Bluetooth ခွင့်ပြုချက် လိုအပ်သည်")
-            } catch (_: Exception) {
-                scheduleReconnect(address)
-            }
-        }
-        reconnectRunnable = retry
-        reconnectHandler.postDelayed(retry, delay)
-    }
-
-    fun showWelcome() {
-        currentScreen = "welcome"
-        val root = FrameLayout(this).apply { setBackgroundColor(ThemeHelper.dark) }
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(this@MainActivity, 28), dp(this@MainActivity, 24),
-                dp(this@MainActivity, 28), dp(this@MainActivity, 24))
-        }
-
-        val brand = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-        }
-        val welcomeLogo = ImageView(this).apply {
-            setImageResource(R.drawable.app_icon)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "NotHING MeshLink"
-            alpha = 0f
-        }
-        brand.addView(welcomeLogo, LinearLayout.LayoutParams(dp(this, 76), dp(this, 76)).apply {
-            bottomMargin = dp(this@MainActivity, 8)
-        })
-        welcomeLogo.animate().alpha(1f).setDuration(700L).start()
-
-        val brandName = text(this, "NotHING", 27f, ThemeHelper.mint).apply {
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            alpha = 0f
-            translationY = dp(this@MainActivity, 10).toFloat()
-        }
-        val separator = text(this, "×", 18f, ThemeHelper.textPrimary).apply {
-            gravity = Gravity.CENTER
-            alpha = 0f
-        }
-        val creator = text(this, "SoE tHant WADDY", 21f, ThemeHelper.textPrimary).apply {
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            alpha = 0f
-            translationY = dp(this@MainActivity, 10).toFloat()
-        }
-        brand.addView(brandName)
-        brand.addView(separator)
-        brand.addView(creator)
-        content.addView(brand, LinearLayout.LayoutParams(-1, -2).apply {
-            bottomMargin = dp(this@MainActivity, 28)
-        })
-        brandName.animate().alpha(1f).translationY(0f).setDuration(650L).start()
-        separator.animate().alpha(1f).setStartDelay(180L).setDuration(500L).start()
-        creator.animate().alpha(1f).translationY(0f).setStartDelay(320L).setDuration(650L).start()
-
-        val progressLabel = text(this, "0%", 12f, ThemeHelper.mint).apply {
-            gravity = Gravity.CENTER
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
-            progress = 0
-            progressTintList = android.content.res.ColorStateList.valueOf(ThemeHelper.mint)
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(ThemeHelper.panel)
-        }
-        content.addView(progressLabel, LinearLayout.LayoutParams(-1, -2).apply {
-            bottomMargin = dp(this@MainActivity, 7)
-        })
-        content.addView(progress, LinearLayout.LayoutParams(-1, dp(this, 5)).apply {
-            bottomMargin = dp(this@MainActivity, 22)
-        })
-
-        val policyRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        val termsLink = text(this, "Terms & Conditions", 11f, ThemeHelper.gray).apply {
-            isClickable = true
-            isFocusable = true
-            setOnClickListener {
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Terms & Conditions")
-                    .setMessage("NotHING MeshLink is an offline communication app. You are responsible for the content you send and for obtaining permission before sharing another person's content. Do not use the app to harass, threaten, deceive, or distribute unlawful content. Connections depend on device compatibility, radio range, Android permissions, and network conditions. Delivery is not guaranteed. Use the app lawfully and respectfully.")
-                    .setPositiveButton("Close", null).show()
-            }
-        }
-        val policyDivider = text(this, "  •  ", 10f, ThemeHelper.gray)
-        val privacyLink = text(this, "Privacy Policy", 11f, ThemeHelper.gray).apply {
-            isClickable = true
-            isFocusable = true
-            setOnClickListener {
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Privacy Policy")
-                    .setMessage("The app is designed for direct device-to-device communication. It does not require an account to use its local Bluetooth and Wi-Fi Direct features. Chat history, contacts, settings, and pending message data are stored locally on this device. Android system permissions are used for related app features. Local app data is protected using Android Keystore-backed encryption. Optional shared-key encryption protects text and image messages when enabled; file and voice-note transfers are not protected by that shared key.")
-                    .setPositiveButton("Close", null).show()
-            }
-        }
-        policyRow.addView(termsLink)
-        policyRow.addView(policyDivider)
-        policyRow.addView(privacyLink)
-        content.addView(policyRow)
-
-        val accepted = CheckBox(this).apply {
-            text = "I have read all & I accept"
-            textSize = 11f
-            setTextColor(ThemeHelper.gray)
-            gravity = Gravity.CENTER
-            buttonTintList = android.content.res.ColorStateList.valueOf(ThemeHelper.mint)
-            setPadding(0, dp(this@MainActivity, 8), 0, 0)
-        }
-        content.addView(accepted, LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = dp(this@MainActivity, 5)
-        })
-        accepted.setOnCheckedChangeListener { _, checked ->
-            if (!checked) return@setOnCheckedChangeListener
-            accepted.isEnabled = false
-            prefs.edit().putBoolean("policies_accepted", true).apply()
-            sound.click()
-            val animator = android.animation.ValueAnimator.ofInt(0, 100).apply {
-                duration = 1500L
-                interpolator = android.view.animation.DecelerateInterpolator()
-                addUpdateListener { value ->
-                    val percent = value.animatedValue as Int
-                    progress.progress = percent
-                    progressLabel.text = "$percent%"
-                }
-                addListener(object : android.animation.AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: android.animation.Animator) {
-                        showMainMenu()
-                    }
-                })
-            }
-            animator.start()
-        }
-
-        root.addView(content, FrameLayout.LayoutParams(-1, -1))
-        setScreen(root)
-    }
-
-    fun showPolicies() {
-        showWelcome()
-    }
-
-    private fun addBottomNavigation(target: LinearLayout, selected: String) {
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                setColor(ThemeHelper.panel)
-                cornerRadius = dp(this@MainActivity, 18).toFloat()
-                setStroke(dp(this@MainActivity, 1), ThemeHelper.border)
-            }
-            setPadding(dp(this@MainActivity, 4), dp(this@MainActivity, 5),
-                dp(this@MainActivity, 4), dp(this@MainActivity, 5))
-        }
-        val entries = listOf(
-            Triple("home", "⌂", tr("Home", "ပင်မ")),
-            Triple("chats", "▤", tr("Chats", "စာများ")),
-            Triple("profile", "●", tr("Profile", "ကိုယ်ရေး")),
-            Triple("settings", "⚙", tr("Settings", "ဆက်တင်များ"))
-        )
-        entries.forEach { (key, glyph, label) ->
-            val active = selected == key
-            val item = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                isClickable = true
-                isFocusable = true
-                setOnClickListener {
-                    if (!active) {
-                        sound.click()
-                        if (currentScreen == "home" && radarScanning) stopRadarScan()
-                        when (key) {
-                            "home" -> showDashboard()
-                            "chats" -> showChat()
-                            "profile" -> showProfile()
-                            "settings" -> showSettings()
-                        }
-                    }
-                }
-            }
-            item.addView(text(this, glyph, 21f, if (active) ThemeHelper.textPrimary else ThemeHelper.gray))
-            item.addView(text(this, label, 10f, if (active) ThemeHelper.textPrimary else ThemeHelper.gray).apply {
-                typeface = if (active) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            })
-            bar.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
-        }
-        target.addView(bar, LinearLayout.LayoutParams(-1, dp(this, 58)).apply {
-            topMargin = dp(this@MainActivity, 8)
-        })
-    }
-
-    fun showMainMenu() = showDashboard()
-
-    fun showDashboard() {
-        currentScreen = "home"
-        val screen = root(this)
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(this@MainActivity, 2), dp(this@MainActivity, 2),
-                dp(this@MainActivity, 2), dp(this@MainActivity, 8))
-        }
-        header.addView(ImageView(this).apply {
-            setImageResource(R.drawable.app_icon)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "NotHING"
-        }, LinearLayout.LayoutParams(dp(this, 42), dp(this, 42)))
-        val brand = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(this@MainActivity, 8), 0, 0, 0)
-        }
-        brand.addView(text(this, "NotHING", 20f, ThemeHelper.textPrimary).apply {
-            gravity = Gravity.START
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        brand.addView(text(this, "MeshLink", 10f, ThemeHelper.gray).apply { gravity = Gravity.START })
-        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(btn(this, "●") { showProfile() }, LinearLayout.LayoutParams(dp(this, 42), dp(this, 42)))
-        screen.addView(header)
-        screen.addView(text(this, tr("NEARBY RADAR", "အနီးအနား Radar"), 12f, ThemeHelper.gray).apply {
-            typeface = Typeface.DEFAULT_BOLD
-            letterSpacing = 0.18f
-            setPadding(0, dp(this@MainActivity, 5), 0, dp(this@MainActivity, 2))
-        })
-        radarStatus = text(this,
-            if (btPeers.any { it.isConnected }) tr("Connected • ${connectedNearbyName ?: "NotHING user"}", "ချိတ်ဆက်ထားသည် • ${connectedNearbyName ?: "NotHING user"}")
-            else tr("Ready to discover nearby NotHING users", "အနီးအနား NotHING အသုံးပြုသူများကို ရှာဖွေရန် အသင့်ဖြစ်သည်"), 12f, ThemeHelper.gray)
-        screen.addView(radarStatus)
-        radarView = RadarView(this).apply {
-            setState(false, btPeers.any { it.isConnected }, nearbyDevices.size)
-            contentDescription = tr("Tap radar to start or stop nearby NotHING discovery", "အနီးအနား NotHING အသုံးပြုသူများကို ရှာဖွေရန် Radar ကိုနှိပ်ပါ")
-            setOnClickListener {
-                animate().scaleX(0.985f).scaleY(0.985f).setDuration(90L).withEndAction {
-                    animate().scaleX(1f).scaleY(1f).setDuration(110L).start()
-                }.start()
-                if (btPeers.any { it.isConnected }) {
-                    Toast.makeText(this@MainActivity, tr("Already connected", "ချိတ်ဆက်ပြီးဖြစ်သည်"), Toast.LENGTH_SHORT).show()
-                } else if (radarScanning) stopRadarScan() else startRadarScan()
-            }
-        }
-        screen.addView(radarView, LinearLayout.LayoutParams(-1, 0, 1f).apply {
-            topMargin = dp(this@MainActivity, 4)
-        })
-        radarUsers = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        renderNearbyUsers()
-        screen.addView(ScrollView(this).apply { addView(radarUsers) },
-            LinearLayout.LayoutParams(-1, dp(this, 76)))
-        screen.addView(text(this, tr("Tap the radar to discover • Tap again to stop", "ရှာဖွေရန် Radar ကိုနှိပ်ပါ • ရပ်ရန် ထပ်နှိပ်ပါ"), 11f, ThemeHelper.gray))
-        addBottomNavigation(screen, "home")
-        setScreen(screen)
-    }
 
     private fun hasNearbyPermissions(): Boolean =
         if (Build.VERSION.SDK_INT >= 31) {
@@ -1004,8 +674,7 @@ class MainActivity : AppCompatActivity() {
                         try { socket.close() } catch (_: Exception) {}
                     }
                 }
-                if (wifiSocket?.send(packet, waitForWrite) == true) sent = true
-                sent
+                        sent
             }
             if (waitForWrite) task.get() else true
         } catch (_: Exception) { false }
@@ -1050,8 +719,8 @@ class MainActivity : AppCompatActivity() {
             status?.post { status?.text = "Connection lost • file transfer stopped" }
             return false
         }
-        if (btPeers.isEmpty() && (wifiSocket?.peerCount() ?: 0) == 0) {
-            status?.post { status?.text = "Saved locally • waiting for a mesh connection" }
+        if (btPeers.none { it.isConnected }) {
+            status?.post { status?.text = "Saved locally • waiting for a Bluetooth connection" }
         }
         return true
     }
@@ -1064,7 +733,7 @@ class MainActivity : AppCompatActivity() {
 
     fun flushPendingReadReceipts() {
         if (!prefs.getBoolean("read_receipts_enabled", true)) return
-        if (btPeers.isEmpty() && (wifiSocket?.peerCount() ?: 0) == 0) return
+        if (btPeers.none { it.isConnected }) return
         MeshReceipts.unread(this).forEach { (messageId, senderId) ->
             sendControl("READ|$messageId", senderId)
             MeshReceipts.markRead(this, messageId)
@@ -1249,124 +918,6 @@ class MainActivity : AppCompatActivity() {
         // Legacy callback retained; Home now uses NotHING-only BLE discovery.
     }
 
-    fun showWifi() {
-        currentScreen = "wifi"
-        val root = root(this)
-        root.addView(text(this, getString(R.string.wifi_title), 24f, ThemeHelper.mint))
-        val statusView = text(this, "Wi-Fi Direct • Ready", 13f, ThemeHelper.gray)
-        root.addView(statusView)
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(ScrollView(this).apply { addView(list) },
-            LinearLayout.LayoutParams(-1, 0, 1f))
-
-        wifiHelper.onPeersChanged = { devices ->
-            runOnUiThread {
-                if (currentScreen != "wifi") return@runOnUiThread
-                list.removeAllViews()
-                if (devices.isEmpty()) {
-                    list.addView(text(this, "No devices found yet", 13f, ThemeHelper.gray))
-                } else {
-                    devices.forEach { device ->
-                        val name = device.deviceName?.takeIf { it.isNotBlank() }
-                            ?: device.deviceAddress
-                        list.addView(btn(this, name) {
-                            statusView.text = "Connecting to $name…"
-                            wifiHelper.connect(device) { message ->
-                                runOnUiThread { statusView.text = message }
-                            }
-                        }, params(this, 48))
-                    }
-                }
-            }
-        }
-        wifiHelper.onConnectionChanged = { info ->
-            runOnUiThread {
-                if (info?.groupFormed == true) {
-                    val role = if (info.isGroupOwner) "Group owner" else "Connected peer"
-                    statusView.text = "$role • Wi-Fi Direct connected"
-                } else {
-                    statusView.text = "Wi-Fi Direct • Not connected"
-                }
-            }
-        }
-        wifiHelper.onStateChanged = { enabled ->
-            runOnUiThread {
-                statusView.text = if (enabled) "Wi-Fi Direct • Ready" else "Wi-Fi Direct is disabled"
-            }
-        }
-
-        root.addView(btn(this, "Discover nearby devices") {
-            checkPerms(true)
-            list.removeAllViews()
-            statusView.text = "Searching…"
-            wifiHelper.discover { message -> runOnUiThread { statusView.text = message } }
-            wifiHelper.peers { devices -> wifiHelper.onPeersChanged?.invoke(devices) }
-        }, params(this, 46))
-        root.addView(btn(this, "Host Wi-Fi chat") {
-            wifiSocket?.close()
-            wifiSocket = WifiSocketHelper({ onLine(it) }, { message ->
-                runOnUiThread { statusView.text = message }
-                if (message.contains("connected", ignoreCase = true)) flushOutbox()
-            })
-            wifiSocket?.host()
-        }, params(this, 46))
-        root.addView(btn(this, "Join Wi-Fi chat") {
-            wifiHelper.info { info ->
-                val ip = info?.groupOwnerAddress?.hostAddress
-                runOnUiThread {
-                    if (ip.isNullOrBlank()) {
-                        statusView.text = "Connect with a Wi-Fi Direct device first"
-                    } else {
-                        wifiSocket?.close()
-                        wifiSocket = WifiSocketHelper({ onLine(it) }, { message ->
-                            runOnUiThread { statusView.text = message }
-                            if (message.contains("connected", ignoreCase = true)) flushOutbox()
-                        })
-                        wifiSocket?.client(ip)
-                    }
-                }
-            }
-        }, params(this, 46))
-        root.addView(btn(this, "Disconnect Wi-Fi Direct") {
-            wifiHelper.disconnect { message -> runOnUiThread { statusView.text = message } }
-            wifiSocket?.close()
-        }, params(this, 46))
-        root.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44))
-        setScreen(root)
-        checkPerms(true)
-    }
-
-    fun showMesh() {
-        currentScreen = "mesh"
-        val root = root(this)
-        root.addView(text(this, "Mesh Network", 24f, ThemeHelper.mint))
-        root.addView(text(this, "Multi-hop packet relay • TTL 4", 13f, ThemeHelper.gray))
-        val details = text(this, "", 14f, ThemeHelper.textPrimary).apply {
-            setPadding(dp(this@MainActivity, 12), dp(this@MainActivity, 14),
-                dp(this@MainActivity, 12), dp(this@MainActivity, 14))
-            background = GradientDrawable().apply {
-                setColor(ThemeHelper.panel)
-                cornerRadius = dp(this@MainActivity, 16).toFloat()
-            }
-        }
-        fun refresh() {
-            details.text = "Node ID: ${localNodeId.take(8)}…\n" +
-                "Bluetooth peers: ${btPeers.size}\n" +
-                "Wi-Fi peers: ${wifiSocket?.peerCount() ?: 0}\n" +
-                "Pending messages: ${MeshOutbox.pending(this).size}\n" +
-                "Shared-key encryption: ${if (MessageCrypto.isEnabled(this)) "ON" else "OFF"}"
-        }
-        refresh()
-        root.addView(details, params(this, 150))
-        root.addView(btn(this, "Retry pending messages") {
-            flushOutbox()
-            refresh()
-        }, params(this, 46))
-        root.addView(btn(this, "Open Bluetooth & Chat") { showChat() }, params(this, 46))
-        root.addView(btn(this, "Open Wi-Fi Direct") { showWifi() }, params(this, 46))
-        root.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46))
-        setScreen(root)
-    }
     fun showContacts() { currentScreen = "contacts"; val r = root(this); r.addView(text(this, "Contacts", 24f, ThemeHelper.mint)); val saved = prefs.getStringSet("contacts", emptySet())?.toList() ?: emptyList(); r.addView(text(this, if (saved.isEmpty()) "No contacts" else saved.joinToString("\n• ", prefix = "• "), 15f)); r.addView(btn(this, "Add") { val e = EditText(this); e.setTextColor(ThemeHelper.textPrimary); AlertDialog.Builder(this).setTitle("Add").setView(e).setPositiveButton("OK") { _, _ -> val s = prefs.getStringSet("contacts", emptySet())?.toMutableSet() ?: mutableSetOf(); s.add(e.text.toString()); prefs.edit().putStringSet("contacts", s).apply(); showContacts() }.show() }, params(this, 44)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44)); setScreen(r) }
     private fun addSettingsSwitch(
         target: LinearLayout,
