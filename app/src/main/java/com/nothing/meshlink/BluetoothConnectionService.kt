@@ -32,7 +32,6 @@ class BluetoothConnectionService : Service() {
                 return START_NOT_STICKY
             }
             else -> {
-                val peerName = intent?.getStringExtra(EXTRA_PEER_NAME) ?: "NotHING user"
                 val isMyanmar = getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
                     .getString("app_lang", "en-GB") == "my"
                 val openChat = Intent(this, MainActivity::class.java).apply {
@@ -50,8 +49,8 @@ class BluetoothConnectionService : Service() {
                     .setSmallIcon(R.drawable.launcher_mark)
                     .setContentTitle(if (isMyanmar) "NotHING Bluetooth ချိတ်ဆက်ထားသည်" else "NotHING Bluetooth active")
                     .setContentText(
-                        if (isMyanmar) "$peerName နှင့် ချိတ်ဆက်ထားသည် • Chat ဖွင့်ရန်နှိပ်ပါ"
-                        else "Connected to $peerName • Tap to open Chat"
+                        if (isMyanmar) "Bluetooth ချိတ်ဆက်မှု အသက်ဝင်နေသည် • Chat ဖွင့်ရန်နှိပ်ပါ"
+                        else "Bluetooth session active • Tap to open Chat"
                     )
                     .setContentIntent(pendingIntent)
                     .setCategory(Notification.CATEGORY_SERVICE)
