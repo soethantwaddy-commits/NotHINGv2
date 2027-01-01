@@ -98,12 +98,16 @@ class MainActivity : AppCompatActivity() {
         fileTransfer = FileTransferManager(this, { message -> runOnUiThread { status?.text = message } }, { file ->
             runOnUiThread { addBubble("📎 File received: ${file.name}", false, true) }
         })
-        history.addAll(ChatStorage.load(this))
+        history.addAll(ChatStorage.load(this).filterNot {
+            it.second.startsWith("IMG|") || it.second.startsWith("FILE_") ||
+                it.second.startsWith("🎤 Voice note")
+        })
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when (currentScreen) {
                     "home", "menu", "welcome" -> exitDialog()
                     "policies" -> showWelcome()
+                    "settings_notifications", "settings_chat", "settings_account" -> showSettings()
                     else -> showDashboard()
                 }
             }
@@ -494,7 +498,7 @@ class MainActivity : AppCompatActivity() {
         radarScanning = true
         radarView?.setState(true, false, 0)
         radarStatus?.text = "Searching for NotHING users…"
-        nearbyBluetooth.startAdvertising()
+        if (prefs.getBoolean("nearby_visible_enabled", true)) nearbyBluetooth.startAdvertising()
         nearbyBluetooth.startScan()
         if (serverSocket == null) startListen()
     }
@@ -536,7 +540,18 @@ class MainActivity : AppCompatActivity() {
     fun showProfile() {
         currentScreen = "profile"
         val screen = root(this)
-        screen.addView(text(this, "Profile", 23f, ThemeHelper.textPrimary).apply { typeface = Typeface.DEFAULT_BOLD })
+        screen.addView(text(this, "Profile", 23f, ThemeHelper.textPrimary).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.START
+        })
+        screen.addView(text(this, "LOCAL USER ID", 10f, ThemeHelper.gray).apply {
+            gravity = Gravity.START
+            setPadding(0, dp(this@MainActivity, 18), 0, dp(this@MainActivity, 4))
+        })
+        screen.addView(text(this, localNodeId, 12f, ThemeHelper.textPrimary).apply {
+            gravity = Gravity.START
+            setTextIsSelectable(true)
+        })
         val nameInput = EditText(this).apply {
             setSingleLine(true)
             hint = "Display name"
@@ -546,18 +561,38 @@ class MainActivity : AppCompatActivity() {
             background = GradientDrawable().apply {
                 setColor(ThemeHelper.panel)
                 cornerRadius = dp(this@MainActivity, 12).toFloat()
+                setStroke(dp(this@MainActivity, 1), ThemeHelper.border)
             }
             setPadding(dp(this@MainActivity, 12), 0, dp(this@MainActivity, 12), 0)
         }
         screen.addView(nameInput, LinearLayout.LayoutParams(-1, dp(this, 48)).apply {
             topMargin = dp(this@MainActivity, 18)
         })
+        val bioInput = EditText(this).apply {
+            hint = "Bio"
+            setTextColor(ThemeHelper.textPrimary)
+            setHintTextColor(ThemeHelper.gray)
+            setText(prefs.getString("profile_bio", ""))
+            background = GradientDrawable().apply {
+                setColor(ThemeHelper.panel)
+                cornerRadius = dp(this@MainActivity, 12).toFloat()
+                setStroke(dp(this@MainActivity, 1), ThemeHelper.border)
+            }
+            setPadding(dp(this@MainActivity, 12), dp(this@MainActivity, 8),
+                dp(this@MainActivity, 12), dp(this@MainActivity, 8))
+            minLines = 2
+            maxLines = 3
+        }
+        screen.addView(bioInput, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(this@MainActivity, 8)
+        })
         screen.addView(btn(this, "Save Profile") {
-            prefs.edit().putString("profile_display_name",
-                nameInput.text.toString().trim().ifBlank { "NotHING User" }).apply()
+            prefs.edit()
+                .putString("profile_display_name", nameInput.text.toString().trim().ifBlank { "NotHING User" })
+                .putString("profile_bio", bioInput.text.toString().trim())
+                .apply()
             Toast.makeText(this, "Profile saved on this device", Toast.LENGTH_SHORT).show()
         }, params(this, 46))
-        screen.addView(text(this, "Local profile • No account required", 12f, ThemeHelper.gray))
         screen.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
         addBottomNavigation(screen, "profile")
         setScreen(screen)
@@ -601,6 +636,7 @@ class MainActivity : AppCompatActivity() {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
                 android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
             background = GradientDrawable().apply {
                 setColor(ThemeHelper.panel)
                 cornerRadius = dp(this@MainActivity, 14).toFloat()
@@ -608,9 +644,20 @@ class MainActivity : AppCompatActivity() {
             }
             setPadding(dp(this@MainActivity, 12), dp(this@MainActivity, 8),
                 dp(this@MainActivity, 12), dp(this@MainActivity, 8))
+            if (prefs.getBoolean("draft_autosave", true)) setText(prefs.getString("chat_draft", ""))
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    if (prefs.getBoolean("draft_autosave", true)) {
+                        prefs.edit().putString("chat_draft", s?.toString().orEmpty()).apply()
+                    }
+                }
+                override fun afterTextChanged(s: android.text.Editable?) = Unit
+            })
             setOnEditorActionListener { _, actionId, _ ->
-                if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) {
-                    sendText(text.toString().trim())
+                if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND &&
+                    prefs.getBoolean("send_on_enter", false)) {
+                    sendText(this.text.toString().trim())
                     true
                 } else false
             }
@@ -624,7 +671,7 @@ class MainActivity : AppCompatActivity() {
             isAllCaps = false
             setTextColor(ThemeHelper.dark)
             background = GradientDrawable().apply {
-                setColor(ThemeHelper.textPrimary)
+                setColor(ThemeHelper.mint)
                 cornerRadius = dp(this@MainActivity, 14).toFloat()
             }
             setOnClickListener { sendText(input?.text.toString().trim()) }
@@ -746,15 +793,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun sendText(t: String) {
-        if (t.isEmpty()) return
-        val quote = replyQuote
-        val outgoing = if (quote.isNullOrBlank()) t else "↪ $quote\n$t"
-        if (!sendRaw(MessagePayload.encodeText(outgoing))) return
-        addBubble(outgoing, true, true)
-        replyQuote = null
-        input?.hint = getString(R.string.bt_hint)
+        val message = t.trim()
+        if (message.isEmpty()) return
+        if (!sendRaw(MessagePayload.encodeText(message))) return
+        addBubble(message, true, true)
+        prefs.edit().remove("chat_draft").apply()
         input?.setText("")
     }
+
     fun sendImage(uri: Uri) {
         val base64 = ImageHelper.toBase64(this, uri) ?: return
         val payload = "IMG|$base64"
@@ -796,6 +842,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun flushPendingReadReceipts() {
+        if (!prefs.getBoolean("read_receipts_enabled", true)) return
         if (btPeers.isEmpty() && (wifiSocket?.peerCount() ?: 0) == 0) return
         MeshReceipts.unread(this).forEach { (messageId, senderId) ->
             sendControl("READ|$messageId", senderId)
@@ -851,9 +898,11 @@ class MainActivity : AppCompatActivity() {
                 packet[5].startsWith("MSG|") || packet[5].startsWith("MSG64|") || packet[5].startsWith("IMG|") ||
                     packet[5].startsWith("ENC1|") -> {
                     if (handlePayload(packet[5], false)) {
-                        MeshReceipts.recordIncoming(this, packet[1], packet[3])
+                        if (prefs.getBoolean("read_receipts_enabled", true)) {
+                            MeshReceipts.recordIncoming(this, packet[1], packet[3])
+                            if (currentScreen == "chat") flushPendingReadReceipts()
+                        }
                         acknowledgePacket(packet)
-                        if (currentScreen == "chat") flushPendingReadReceipts()
                     }
                 }
                 packet[5].startsWith("FILE_") -> handlePayload(packet[5], false)
@@ -861,8 +910,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val forwarded = MeshHelper.relay(packet)
-        if (forwarded != null && packet[3] != localNodeId) sendPacket(forwarded)
+        // Multi-hop mesh relay is disabled in the Bluetooth-first release.
     }
 
     fun handlePayload(body: String, isMe: Boolean): Boolean {
@@ -889,44 +937,29 @@ class MainActivity : AppCompatActivity() {
                 addBubble(decoded.removePrefix("MSG|"), isMe, !isMe)
                 true
             }
-            decoded.startsWith("IMG|") -> {
-                addImgBubble(ImageHelper.toBitmap(decoded.removePrefix("IMG|")), isMe, !isMe, decoded)
-                true
-            }
-            decoded.startsWith("FILE_") -> {
-                fileTransfer.receive(decoded)
-                true
-            }
+            decoded.startsWith("IMG|") || decoded.startsWith("FILE_") -> false
             else -> false
         }
     }
 
     fun addBubble(t: String, me: Boolean, save: Boolean) {
-        val b = TextView(this).apply {
-            text = t; textSize = 14f; setTextColor(if (me) ThemeHelper.dark else ThemeHelper.textPrimary); setPadding(dp(this@MainActivity, 10), dp(this@MainActivity, 7), dp(this@MainActivity, 10), dp(this@MainActivity, 7))
-            background = GradientDrawable().apply { setColor(if (me) ThemeHelper.mint else ThemeHelper.panel); cornerRadius = dp(this@MainActivity, 12).toFloat() }
-            maxWidth = dp(this@MainActivity, 240)
+        val bubble = TextView(this).apply {
+            text = t
+            textSize = 14f
+            setTextColor(if (me) ThemeHelper.dark else ThemeHelper.textPrimary)
+            setPadding(dp(this@MainActivity, 12), dp(this@MainActivity, 8),
+                dp(this@MainActivity, 12), dp(this@MainActivity, 8))
+            background = GradientDrawable().apply {
+                setColor(if (me) ThemeHelper.mint else ThemeHelper.panel)
+                cornerRadius = dp(this@MainActivity, 14).toFloat()
+            }
+            maxWidth = dp(this@MainActivity, 260)
         }
-        b.setOnLongClickListener {
-            val actions = arrayOf("Reply", "Forward", "Copy")
-            AlertDialog.Builder(this).setItems(actions) { _, which ->
-                when (which) {
-                    0 -> {
-                        replyQuote = t.take(120)
-                        input?.hint = "Replying to: ${replyQuote}"
-                        input?.requestFocus()
-                    }
-                    1 -> input?.setText(t)
-                    2 -> {
-                        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("NotHING message", t))
-                        Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }.show()
-            true
-        }
-        messages?.addView(LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = if (me) Gravity.END else Gravity.START; addView(b) })
+        messages?.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = if (me) Gravity.END else Gravity.START
+            addView(bubble)
+        })
         if (save) {
             history.add(Pair(me, t))
             ChatStorage.save(this, history)
@@ -1151,47 +1184,133 @@ class MainActivity : AppCompatActivity() {
         setScreen(root)
     }
     fun showContacts() { currentScreen = "contacts"; val r = root(this); r.addView(text(this, "Contacts", 24f, ThemeHelper.mint)); val saved = prefs.getStringSet("contacts", emptySet())?.toList() ?: emptyList(); r.addView(text(this, if (saved.isEmpty()) "No contacts" else saved.joinToString("\n• ", prefix = "• "), 15f)); r.addView(btn(this, "Add") { val e = EditText(this); e.setTextColor(ThemeHelper.textPrimary); AlertDialog.Builder(this).setTitle("Add").setView(e).setPositiveButton("OK") { _, _ -> val s = prefs.getStringSet("contacts", emptySet())?.toMutableSet() ?: mutableSetOf(); s.add(e.text.toString()); prefs.edit().putStringSet("contacts", s).apply(); showContacts() }.show() }, params(this, 44)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44)); setScreen(r) }
+    private fun addSettingsSwitch(
+        target: LinearLayout,
+        label: String,
+        key: String,
+        defaultValue: Boolean = true
+    ) {
+        val toggle = Switch(this).apply {
+            text = label
+            textSize = 13f
+            setTextColor(ThemeHelper.textPrimary)
+            isChecked = prefs.getBoolean(key, defaultValue)
+            setPadding(dp(this@MainActivity, 4), 0, dp(this@MainActivity, 4), 0)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean(key, checked).apply()
+            }
+        }
+        target.addView(toggle, LinearLayout.LayoutParams(-1, dp(this, 46)))
+    }
+
+    private fun settingsSubpage(title: String, builder: (LinearLayout) -> Unit) {
+        val screen = root(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(text(this@MainActivity, title, 22f, ThemeHelper.textPrimary).apply {
+                gravity = Gravity.START
+                typeface = Typeface.DEFAULT_BOLD
+            })
+            setPadding(0, 0, 0, dp(this@MainActivity, 8))
+        }
+        val scroll = ScrollView(this).apply { addView(content) }
+        screen.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        builder(content)
+        addBottomNavigation(screen, "settings")
+        setScreen(screen)
+    }
+
+    fun showNotificationSettings() {
+        currentScreen = "settings_notifications"
+        settingsSubpage("Notifications") { content ->
+            addSettingsSwitch(content, "Enable notifications", "notifications_enabled")
+            addSettingsSwitch(content, "New message alerts", "notify_new_message")
+            addSettingsSwitch(content, "Show message preview", "notification_preview")
+            addSettingsSwitch(content, "Nearby NotHING users", "notify_nearby_user")
+            addSettingsSwitch(content, "Connection changes", "notify_connection")
+            addSettingsSwitch(content, "Vibration", "notification_vibration")
+            addSettingsSwitch(content, "Notification sound", "notification_sound", false)
+            addSettingsSwitch(content, "Hide message content", "hide_notification_content", false)
+            addSettingsSwitch(content, "Do not disturb", "notification_dnd", false)
+            content.addView(text(this, "Notification delivery will be enabled with the final notification service.", 11f, ThemeHelper.gray))
+        }
+    }
+
+    fun showChatSettings() {
+        currentScreen = "settings_chat"
+        settingsSubpage("Chat Settings") { content ->
+            addSettingsSwitch(content, "Send with Enter", "send_on_enter", false)
+            addSettingsSwitch(content, "Save unfinished drafts", "draft_autosave")
+            addSettingsSwitch(content, "Read receipts", "read_receipts_enabled")
+            addSettingsSwitch(content, "Show message timestamps", "show_message_timestamps")
+            content.addView(text(this, "This release keeps conversations text-only. Media, voice and mesh features are not part of the Bluetooth-first chat.", 11f, ThemeHelper.gray))
+        }
+    }
+
+    fun showAccountSettings() {
+        currentScreen = "settings_account"
+        settingsSubpage("Account & Privacy") { content ->
+            content.addView(text(this, "Local profile • No online account required", 12f, ThemeHelper.gray))
+            content.addView(text(this, "User ID", 11f, ThemeHelper.gray).apply {
+                gravity = Gravity.START
+                setPadding(0, dp(this@MainActivity, 12), 0, dp(this@MainActivity, 4))
+            })
+            content.addView(text(this, localNodeId, 12f, ThemeHelper.textPrimary).apply {
+                gravity = Gravity.START
+                setTextIsSelectable(true)
+            })
+            addSettingsSwitch(content, "Allow other NotHING users to discover this phone", "nearby_visible_enabled")
+            content.addView(text(this, "Your phone is advertised only while Radar search is active.", 11f, ThemeHelper.gray))
+            content.addView(btn(this, "Edit Profile") { showProfile() }, params(this, 44))
+        }
+    }
+
     fun showSettings() {
         currentScreen = "settings"
-        val root = root(this)
-        root.addView(text(this, "Settings", 24f, ThemeHelper.mint))
-        root.addView(text(this, "Appearance", 13f, ThemeHelper.gray).apply { gravity = Gravity.START })
-        root.addView(btn(this, if (ThemeHelper.mode == "dark") "Dark Mode  ✓" else "Dark Mode") {
+        val screen = root(this)
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(text(this, "Settings", 24f, ThemeHelper.textPrimary).apply {
+            gravity = Gravity.START
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        content.addView(text(this, "Appearance", 12f, ThemeHelper.gray).apply {
+            gravity = Gravity.START
+            setPadding(0, dp(this@MainActivity, 8), 0, dp(this@MainActivity, 2))
+        })
+        content.addView(btn(this, if (ThemeHelper.mode == "dark") "Dark Mode  ✓" else "Dark Mode") {
             prefs.edit().putString("theme_mode", "dark").apply()
             ThemeHelper.apply(this, "dark")
             showSettings()
-        }, params(this, 42))
-        root.addView(btn(this, if (ThemeHelper.mode == "light") "Light Mode  ✓" else "Light Mode") {
+        }, params(this, 40))
+        content.addView(btn(this, if (ThemeHelper.mode == "light") "Light Mode  ✓" else "Light Mode") {
             prefs.edit().putString("theme_mode", "light").apply()
             ThemeHelper.apply(this, "light")
             showSettings()
-        }, params(this, 42))
-        root.addView(btn(this, if (ThemeHelper.mode == "system") "System Default  ✓" else "System Default") {
+        }, params(this, 40))
+        content.addView(btn(this, if (ThemeHelper.mode == "system") "System Default  ✓" else "System Default") {
             prefs.edit().putString("theme_mode", "system").apply()
             ThemeHelper.apply(this, "system")
             showSettings()
-        }, params(this, 42))
-        root.addView(text(this, "Language", 13f, ThemeHelper.gray))
-        root.addView(btn(this, "English (UK)") { setLang("en-GB") }, params(this, 46))
-        root.addView(btn(this, "မြန်မာ") { setLang("my") }, params(this, 46))
-        root.addView(btn(this, "Sound: ${if (sound.enabled) "ON" else "OFF"}") {
+        }, params(this, 40))
+        content.addView(text(this, "Language", 12f, ThemeHelper.gray).apply {
+            gravity = Gravity.START
+            setPadding(0, dp(this@MainActivity, 8), 0, dp(this@MainActivity, 2))
+        })
+        content.addView(btn(this, "English (UK)") { setLang("en-GB") }, params(this, 40))
+        content.addView(btn(this, "မြန်မာ") { setLang("my") }, params(this, 40))
+        content.addView(btn(this, "Notifications") { showNotificationSettings() }, params(this, 44))
+        content.addView(btn(this, "Chat Settings") { showChatSettings() }, params(this, 44))
+        content.addView(btn(this, "Account & Privacy") { showAccountSettings() }, params(this, 44))
+        content.addView(btn(this, "Sound: ${if (sound.enabled) "ON" else "OFF"}") {
             sound.enabled = !sound.enabled
             prefs.edit().putBoolean("sound_enabled", sound.enabled).apply()
             showSettings()
-        }, params(this, 46))
-        root.addView(text(this, "App Information", 13f, ThemeHelper.gray).apply {
-            setPadding(0, dp(this@MainActivity, 12), 0, dp(this@MainActivity, 4))
+        }, params(this, 40))
+        content.addView(text(this, "Privacy & Security", 12f, ThemeHelper.gray).apply {
+            gravity = Gravity.START
+            setPadding(0, dp(this@MainActivity, 8), 0, dp(this@MainActivity, 2))
         })
-        root.addView(text(this,
-            """NotHING MeshLink
-Version ${packageManager.getPackageInfo(packageName, 0).versionName}
-Developer: SoE tHant WADDY
-Offline communication project.""",
-            13f, ThemeHelper.gray))
-        root.addView(text(this, "Privacy & Security", 13f, ThemeHelper.gray).apply {
-            setPadding(0, dp(this@MainActivity, 12), 0, dp(this@MainActivity, 4))
-        })
-        root.addView(btn(this, if (MessageCrypto.isEnabled(this))
+        content.addView(btn(this, if (MessageCrypto.isEnabled(this))
             "Shared-key encryption: ON • Change key" else "Set shared chat encryption key") {
             val keyInput = EditText(this).apply {
                 hint = "At least 12 characters"
@@ -1202,30 +1321,29 @@ Offline communication project.""",
             }
             AlertDialog.Builder(this)
                 .setTitle("Shared chat encryption")
-                .setMessage("Set the same strong key on every device before sending. Text and image messages use AES-GCM encryption. File and voice transfers are not encrypted with this shared key yet. Anyone without the key cannot read encrypted messages.")
+                .setMessage("Set the same strong key on every device before sending. Text messages use AES-GCM encryption. The key must match on both devices.")
                 .setView(keyInput)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Save key") { _, _ ->
                     val saved = MessageCrypto.setSharedKey(this, keyInput.text.toString())
-                    Toast.makeText(this,
-                        if (saved) "Shared-key encryption enabled" else "Use at least 12 characters",
-                        Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, if (saved) "Shared-key encryption enabled" else "Use at least 12 characters", Toast.LENGTH_LONG).show()
                     showSettings()
                 }.show()
-        }, params(this, 52))
+        }, params(this, 50))
         if (MessageCrypto.isEnabled(this)) {
-            root.addView(btn(this, "Disable shared-key encryption") {
+            content.addView(btn(this, "Disable shared-key encryption") {
                 AlertDialog.Builder(this).setMessage("Turn off encrypted messaging on this device?")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Disable") { _, _ ->
                         MessageCrypto.clearSharedKey(this)
                         showSettings()
                     }.show()
-            }, params(this, 46))
+            }, params(this, 44))
         }
-        root.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
-        addBottomNavigation(root, "settings")
-        setScreen(root)
+        val scroll = ScrollView(this).apply { addView(content) }
+        screen.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        addBottomNavigation(screen, "settings")
+        setScreen(screen)
     }
     fun showAbout() {
         currentScreen = "about"
