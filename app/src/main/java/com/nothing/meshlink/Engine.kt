@@ -52,10 +52,10 @@ import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 object ThemeHelper {
-    val mint = Color.rgb(0, 230, 190)
-    val dark = Color.rgb(10, 15, 19)
-    val panel = Color.rgb(22, 31, 36)
-    val gray = Color.rgb(170, 180, 185)
+    val mint = Color.WHITE
+    val dark = Color.BLACK
+    val panel = Color.rgb(23, 23, 23)
+    val gray = Color.rgb(160, 160, 160)
     fun dp(c: Context, v: Int) = (v * c.resources.displayMetrics.density).toInt()
     fun root(c: Context) = LinearLayout(c).apply {
         orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
