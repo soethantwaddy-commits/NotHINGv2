@@ -183,8 +183,7 @@ class MainActivity : AppCompatActivity() {
                     "အနီးအနားအသုံးပြုသူများကို ရှာဖွေရန် Bluetooth ခွင့်ပြုချက် လိုအပ်သည်"
                 )
             }
-        }
-        else if (requestCode == 103) {
+        } else if (requestCode == 103) {
             val granted = grantResults.isNotEmpty() &&
                 grantResults.all { it == PackageManager.PERMISSION_GRANTED }
             if (!granted) {
@@ -905,6 +904,7 @@ class MainActivity : AppCompatActivity() {
                     status?.text = "Bluetooth connection established • Verifying app"
                 }
                 readBt(socket)
+                return@thread
             }
         } catch (e: Exception) {
             runOnUiThread {
@@ -989,6 +989,7 @@ class MainActivity : AppCompatActivity() {
             }
             btPeers.remove(socket)
             if (address.isNotBlank()) verifiedPeerNames.remove(address)
+            if (verifiedPeerNames.isEmpty()) stopBluetoothListener()
             try { socket.close() } catch (_: Exception) {}
             if (btSocket === socket) btSocket = btPeers.lastOrNull()
             runOnUiThread {
