@@ -470,10 +470,10 @@ class MainActivity : AppCompatActivity() {
                 dp(this@MainActivity, 4), dp(this@MainActivity, 5))
         }
         val entries = listOf(
-            Triple("home", "⌂", "Home"),
-            Triple("chats", "▤", "Chats"),
-            Triple("profile", "●", "Profile"),
-            Triple("settings", "⚙", "Settings")
+            Triple("home", "⌂", tr("Home", "ပင်မ")),
+            Triple("chats", "▤", tr("Chats", "စာများ")),
+            Triple("profile", "●", tr("Profile", "ကိုယ်ရေး")),
+            Triple("settings", "⚙", tr("Settings", "ဆက်တင်များ"))
         )
         entries.forEach { (key, glyph, label) ->
             val active = selected == key
@@ -654,11 +654,11 @@ class MainActivity : AppCompatActivity() {
     fun showProfile() {
         currentScreen = "profile"
         val screen = root(this)
-        screen.addView(text(this, "Profile", 23f, ThemeHelper.textPrimary).apply {
+        screen.addView(text(this, tr("Profile", "ကိုယ်ရေးအချက်အလက်"), 23f, ThemeHelper.textPrimary).apply {
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.START
         })
-        screen.addView(text(this, "LOCAL USER ID", 10f, ThemeHelper.gray).apply {
+        screen.addView(text(this, tr("LOCAL USER ID", "အသုံးပြုသူ ID"), 10f, ThemeHelper.gray).apply {
             gravity = Gravity.START
             setPadding(0, dp(this@MainActivity, 18), 0, dp(this@MainActivity, 4))
         })
@@ -668,7 +668,7 @@ class MainActivity : AppCompatActivity() {
         })
         val nameInput = EditText(this).apply {
             setSingleLine(true)
-            hint = "Display name"
+            hint = tr("Display name", "ပြသမည့်အမည်")
             setTextColor(ThemeHelper.textPrimary)
             setHintTextColor(ThemeHelper.gray)
             setText(prefs.getString("profile_display_name", "NotHING User"))
@@ -683,7 +683,7 @@ class MainActivity : AppCompatActivity() {
             topMargin = dp(this@MainActivity, 18)
         })
         val bioInput = EditText(this).apply {
-            hint = "Bio"
+            hint = tr("Bio", "ကိုယ်ရေးအကျဉ်း")
             setTextColor(ThemeHelper.textPrimary)
             setHintTextColor(ThemeHelper.gray)
             setText(prefs.getString("profile_bio", ""))
@@ -700,12 +700,12 @@ class MainActivity : AppCompatActivity() {
         screen.addView(bioInput, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(this@MainActivity, 8)
         })
-        screen.addView(btn(this, "Save Profile") {
+        screen.addView(btn(this, tr("Save Profile", "သိမ်းမည်")) {
             prefs.edit()
                 .putString("profile_display_name", nameInput.text.toString().trim().ifBlank { "NotHING User" })
                 .putString("profile_bio", bioInput.text.toString().trim())
                 .apply()
-            Toast.makeText(this, "Profile saved on this device", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, tr("Profile saved on this device", "ကိုယ်ရေးအချက်အလက်ကို ဖုန်းထဲတွင် သိမ်းပြီးပါပြီ"), Toast.LENGTH_SHORT).show()
         }, params(this, 46))
         screen.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
         addBottomNavigation(screen, "profile")
@@ -715,12 +715,12 @@ class MainActivity : AppCompatActivity() {
     fun showChat() {
         currentScreen = "chat"
         val screen = root(this)
-        screen.addView(text(this, "Messages", 22f, ThemeHelper.textPrimary).apply {
+        screen.addView(text(this, tr("Messages", "မက်ဆေ့ချ်များ"), 22f, ThemeHelper.textPrimary).apply {
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.START
             setPadding(0, 0, 0, dp(this@MainActivity, 6))
         })
-        status = text(this, if (btPeers.any { it.isConnected }) "Bluetooth connected" else "Not connected", 12f, ThemeHelper.gray).apply {
+        status = text(this, if (btPeers.any { it.isConnected }) tr("Bluetooth connected", "ဘလူးတုသ် ချိတ်ဆက်ထားသည်") else tr("Not connected", "မချိတ်ဆက်ရသေးပါ"), 12f, ThemeHelper.gray).apply {
             gravity = Gravity.START
         }
         screen.addView(status)
@@ -742,7 +742,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         input = EditText(this).apply {
-            hint = "Write a message…"
+            hint = tr("Write a message…", "စာရိုက်ပါ…")
             textSize = 15f
             maxLines = 4
             setTextColor(ThemeHelper.textPrimary)
@@ -1385,10 +1385,11 @@ class MainActivity : AppCompatActivity() {
         target: LinearLayout,
         label: String,
         key: String,
-        defaultValue: Boolean = true
+        defaultValue: Boolean = true,
+        labelMyanmar: String = label
     ) {
         val toggle = Switch(this).apply {
-            text = label
+            text = tr(label, labelMyanmar)
             textSize = 13f
             setTextColor(ThemeHelper.textPrimary)
             isChecked = prefs.getBoolean(key, defaultValue)
@@ -1404,11 +1405,11 @@ class MainActivity : AppCompatActivity() {
         target.addView(toggle, LinearLayout.LayoutParams(-1, dp(this, 46)))
     }
 
-    private fun settingsSubpage(title: String, builder: (LinearLayout) -> Unit) {
+    private fun settingsSubpage(title: String, titleMyanmar: String = title, builder: (LinearLayout) -> Unit) {
         val screen = root(this)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(text(this@MainActivity, title, 22f, ThemeHelper.textPrimary).apply {
+            addView(text(this@MainActivity, tr(title, titleMyanmar), 22f, ThemeHelper.textPrimary).apply {
                 gravity = Gravity.START
                 typeface = Typeface.DEFAULT_BOLD
             })
@@ -1423,35 +1424,35 @@ class MainActivity : AppCompatActivity() {
 
     fun showNotificationSettings() {
         currentScreen = "settings_notifications"
-        settingsSubpage("Notifications") { content ->
-            addSettingsSwitch(content, "Enable notifications", "notifications_enabled", false)
-            addSettingsSwitch(content, "New message alerts", "notify_new_message")
-            addSettingsSwitch(content, "Show message preview", "notification_preview")
-            addSettingsSwitch(content, "Nearby NotHING users", "notify_nearby_user")
-            addSettingsSwitch(content, "Connection changes", "notify_connection")
-            addSettingsSwitch(content, "Vibration", "notification_vibration")
-            addSettingsSwitch(content, "Notification sound", "notification_sound", false)
-            addSettingsSwitch(content, "Hide message content", "hide_notification_content", false)
-            addSettingsSwitch(content, "Do not disturb", "notification_dnd", false)
+        settingsSubpage("Notifications", "အသိပေးချက်များ") { content ->
+            addSettingsSwitch(content, "Enable notifications", "notifications_enabled", false, "အသိပေးချက်များ ဖွင့်ရန်")
+            addSettingsSwitch(content, "New message alerts", "notify_new_message", true, "မက်ဆေ့ချ်အသစ် အသိပေးရန်")
+            addSettingsSwitch(content, "Show message preview", "notification_preview", true, "မက်ဆေ့ချ်အကြိုကြည့်ရန်")
+            addSettingsSwitch(content, "Nearby NotHING users", "notify_nearby_user", true, "အနီးအနား NotHING အသုံးပြုသူ")
+            addSettingsSwitch(content, "Connection changes", "notify_connection", true, "ချိတ်ဆက်မှု အခြေအနေပြောင်းလဲမှု")
+            addSettingsSwitch(content, "Vibration", "notification_vibration", true, "တုန်ခါမှု")
+            addSettingsSwitch(content, "Notification sound", "notification_sound", false, "အသိပေးသံ")
+            addSettingsSwitch(content, "Hide message content", "hide_notification_content", false, "မက်ဆေ့ချ်အကြောင်းအရာ ဖျောက်ရန်")
+            addSettingsSwitch(content, "Do not disturb", "notification_dnd", false, "မနှောင့်ယှက်ရန်")
         }
     }
 
     fun showChatSettings() {
         currentScreen = "settings_chat"
-        settingsSubpage("Chat Settings") { content ->
-            addSettingsSwitch(content, "Send with Enter", "send_on_enter", false)
-            addSettingsSwitch(content, "Save unfinished drafts", "draft_autosave")
-            addSettingsSwitch(content, "Read receipts", "read_receipts_enabled")
-            addSettingsSwitch(content, "Show message timestamps", "show_message_timestamps")
+        settingsSubpage("Chat Settings", "Chat ဆက်တင်များ") { content ->
+            addSettingsSwitch(content, "Send with Enter", "send_on_enter", false, "Enter နှိပ်လျှင် ပို့ရန်")
+            addSettingsSwitch(content, "Save unfinished drafts", "draft_autosave", true, "မပြီးသေးသောစာကို အလိုအလျောက်သိမ်းရန်")
+            addSettingsSwitch(content, "Read receipts", "read_receipts_enabled", true, "ဖတ်ပြီးကြောင်း ပြရန်")
+            addSettingsSwitch(content, "Show message timestamps", "show_message_timestamps", true, "စာပို့ချိန် ပြရန်")
             content.addView(text(this, "This release keeps conversations text-only. Media, voice and mesh features are not part of the Bluetooth-first chat.", 11f, ThemeHelper.gray))
         }
     }
 
     fun showAccountSettings() {
         currentScreen = "settings_account"
-        settingsSubpage("Account & Privacy") { content ->
-            content.addView(text(this, "Local profile • No online account required", 12f, ThemeHelper.gray))
-            content.addView(text(this, "User ID", 11f, ThemeHelper.gray).apply {
+        settingsSubpage("Account & Privacy", "အကောင့်နှင့် ကိုယ်ရေးလုံခြုံမှု") { content ->
+            content.addView(text(this, tr("Local profile • No online account required", "ဖုန်းထဲတွင်သာ သိမ်းဆည်းထားသော Profile"), 12f, ThemeHelper.gray))
+            content.addView(text(this, tr("User ID", "အသုံးပြုသူ ID"), 11f, ThemeHelper.gray).apply {
                 gravity = Gravity.START
                 setPadding(0, dp(this@MainActivity, 12), 0, dp(this@MainActivity, 4))
             })
@@ -1459,9 +1460,9 @@ class MainActivity : AppCompatActivity() {
                 gravity = Gravity.START
                 setTextIsSelectable(true)
             })
-            addSettingsSwitch(content, "Allow other NotHING users to discover this phone", "nearby_visible_enabled")
-            content.addView(text(this, "Your phone is advertised only while Radar search is active.", 11f, ThemeHelper.gray))
-            content.addView(btn(this, "Edit Profile") { showProfile() }, params(this, 44))
+            addSettingsSwitch(content, tr("Allow other NotHING users to discover this phone", "အခြား NotHING အသုံးပြုသူများက ဤဖုန်းကို ရှာတွေ့ခွင့်ပြုရန်"), "nearby_visible_enabled")
+            content.addView(text(this, tr("Your phone is advertised only while Radar search is active.", "Radar ရှာဖွေနေချိန်တွင်သာ ဤဖုန်းကို ရှာတွေ့နိုင်မည်။"), 11f, ThemeHelper.gray))
+            content.addView(btn(this, tr("Edit Profile", "Profile ပြင်ရန်")) { showProfile() }, params(this, 44))
         }
     }
 
@@ -1469,44 +1470,44 @@ class MainActivity : AppCompatActivity() {
         currentScreen = "settings"
         val screen = root(this)
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        content.addView(text(this, "Settings", 24f, ThemeHelper.textPrimary).apply {
+        content.addView(text(this, tr("Settings", "ဆက်တင်များ"), 24f, ThemeHelper.textPrimary).apply {
             gravity = Gravity.START
             typeface = Typeface.DEFAULT_BOLD
         })
-        content.addView(text(this, "Appearance", 12f, ThemeHelper.gray).apply {
+        content.addView(text(this, tr("Appearance", "အသွင်အပြင်"), 12f, ThemeHelper.gray).apply {
             gravity = Gravity.START
             setPadding(0, dp(this@MainActivity, 8), 0, dp(this@MainActivity, 2))
         })
-        content.addView(btn(this, if (ThemeHelper.mode == "dark") "Dark Mode  ✓" else "Dark Mode") {
+        content.addView(btn(this, if (ThemeHelper.mode == "dark") tr("Dark Mode  ✓", "အမှောင်ပုံစံ  ✓") else tr("Dark Mode", "အမှောင်ပုံစံ")) {
             prefs.edit().putString("theme_mode", "dark").apply()
             ThemeHelper.apply(this, "dark")
             showSettings()
         }, params(this, 40))
-        content.addView(btn(this, if (ThemeHelper.mode == "light") "Light Mode  ✓" else "Light Mode") {
+        content.addView(btn(this, if (ThemeHelper.mode == "light") tr("Light Mode  ✓", "အလင်းပုံစံ  ✓") else tr("Light Mode", "အလင်းပုံစံ")) {
             prefs.edit().putString("theme_mode", "light").apply()
             ThemeHelper.apply(this, "light")
             showSettings()
         }, params(this, 40))
-        content.addView(btn(this, if (ThemeHelper.mode == "system") "System Default  ✓" else "System Default") {
+        content.addView(btn(this, if (ThemeHelper.mode == "system") tr("System Default  ✓", "ဖုန်းစနစ်အတိုင်း  ✓") else tr("System Default", "ဖုန်းစနစ်အတိုင်း")) {
             prefs.edit().putString("theme_mode", "system").apply()
             ThemeHelper.apply(this, "system")
             showSettings()
         }, params(this, 40))
-        content.addView(text(this, "Language", 12f, ThemeHelper.gray).apply {
+        content.addView(text(this, tr("Language", "ဘာသာစကား"), 12f, ThemeHelper.gray).apply {
             gravity = Gravity.START
             setPadding(0, dp(this@MainActivity, 8), 0, dp(this@MainActivity, 2))
         })
         content.addView(btn(this, "English (UK)") { setLang("en-GB") }, params(this, 40))
         content.addView(btn(this, "မြန်မာ") { setLang("my") }, params(this, 40))
-        content.addView(btn(this, "Notifications") { showNotificationSettings() }, params(this, 44))
-        content.addView(btn(this, "Chat Settings") { showChatSettings() }, params(this, 44))
-        content.addView(btn(this, "Account & Privacy") { showAccountSettings() }, params(this, 44))
+        content.addView(btn(this, tr("Notifications", "အသိပေးချက်များ")) { showNotificationSettings() }, params(this, 44))
+        content.addView(btn(this, tr("Chat Settings", "Chat ဆက်တင်များ")) { showChatSettings() }, params(this, 44))
+        content.addView(btn(this, tr("Account & Privacy", "အကောင့်နှင့် ကိုယ်ရေးလုံခြုံမှု")) { showAccountSettings() }, params(this, 44))
         content.addView(btn(this, "Sound: ${if (sound.enabled) "ON" else "OFF"}") {
             sound.enabled = !sound.enabled
             prefs.edit().putBoolean("sound_enabled", sound.enabled).apply()
             showSettings()
         }, params(this, 40))
-        content.addView(text(this, "Privacy & Security", 12f, ThemeHelper.gray).apply {
+        content.addView(text(this, tr("Privacy & Security", "ကိုယ်ရေးလုံခြုံမှုနှင့် လုံခြုံရေး"), 12f, ThemeHelper.gray).apply {
             gravity = Gravity.START
             setPadding(0, dp(this@MainActivity, 8), 0, dp(this@MainActivity, 2))
         })
