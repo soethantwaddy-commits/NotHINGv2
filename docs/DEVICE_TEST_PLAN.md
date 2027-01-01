@@ -15,8 +15,10 @@ This checklist is intended for the final build only. Do not ask the user to inst
 - [ ] Home shows the large Radar instead of center menu grids.
 - [ ] Radar is idle and still until tapped.
 - [ ] Tapping Radar starts the scan animation; tapping again stops it.
-- [ ] A connected Radar remains still and shows the local user and connected peer.
-- [ ] Tapping Radar while connected does not start another scan.
+- [ ] A connected Radar remains still and shows the local user and connected peer name.
+- [ ] Tapping Radar while connected opens a disconnect confirmation, not a new scan.
+- [ ] Cancel keeps the connection; confirming disconnect returns Radar to its original idle state.
+- [ ] A manual disconnect does not automatically reconnect until the user starts Radar again.
 - [ ] Home / Chats / Profile / Settings navigation stays fixed at the same bottom position.
 - [ ] Settings and Chat navigation do not float, shift, or disappear.
 - [ ] Screen padding and shared layout spacing remain consistent.
