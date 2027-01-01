@@ -173,7 +173,7 @@ object LocalVault {
 
 private object MessageDatabase {
     private const val DB_NAME = "nothing_messages.db"
-    private const val DB_VERSION = 3
+    private const val DB_VERSION = 4
 
     private class Helper(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION) {
         override fun onCreate(db: SQLiteDatabase) {
@@ -186,6 +186,7 @@ private object MessageDatabase {
                     "created_at INTEGER NOT NULL)"
             )
             db.execSQL("CREATE INDEX idx_messages_created ON messages(created_at, id)")
+            db.execSQL("CREATE INDEX idx_messages_conversation ON messages(conversation_id, created_at, id)")
             createOutboxTable(db)
         }
 
@@ -193,6 +194,10 @@ private object MessageDatabase {
             if (oldVersion < 2) createOutboxTable(db)
             if (oldVersion < 3) {
                 db.execSQL("ALTER TABLE messages ADD COLUMN conversation_id TEXT NOT NULL DEFAULT ''")
+            }
+            if (oldVersion < 4) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id, created_at, id)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_pending_created ON pending_packets(created_at)")
             }
         }
 
@@ -203,6 +208,7 @@ private object MessageDatabase {
                     "packet TEXT NOT NULL," +
                     "created_at INTEGER NOT NULL)"
             )
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_pending_created ON pending_packets(created_at)")
         }
     }
 
