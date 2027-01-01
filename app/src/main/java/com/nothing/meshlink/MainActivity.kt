@@ -645,7 +645,14 @@ class MainActivity : AppCompatActivity() {
             socket.connect()
             btSocket = socket
             btPeers.add(socket)
-            runOnUiThread { status?.text = "Bluetooth connected: ${device.name ?: device.address}" }
+            runOnUiThread {
+                connectedNearbyName = try { device.name ?: "NotHING User" } catch (_: Exception) { "NotHING User" }
+                radarScanning = false
+                nearbyBluetooth.stopScan()
+                radarView?.setState(false, true, 1)
+                radarStatus?.text = "Connected • ${connectedNearbyName}"
+                status?.text = "Bluetooth connected: ${connectedNearbyName}"
+            }
             flushOutbox()
             readBt(socket)
         } catch (e: Exception) {
@@ -666,6 +673,11 @@ class MainActivity : AppCompatActivity() {
             try { socket.close() } catch (_: Exception) {}
             if (btSocket === socket) btSocket = btPeers.lastOrNull()
             runOnUiThread {
+                if (btPeers.isEmpty()) {
+                    connectedNearbyName = null
+                    radarView?.setState(radarScanning, false, nearbyDevices.size)
+                    if (currentScreen == "home") radarStatus?.text = "Disconnected • Tap radar to search again"
+                }
                 if (currentScreen == "chat") status?.text =
                     if (btPeers.isEmpty()) "Bluetooth disconnected" else "Bluetooth peers connected: ${btPeers.size}"
             }
@@ -980,15 +992,10 @@ class MainActivity : AppCompatActivity() {
         msgScroll?.post { msgScroll?.fullScroll(View.FOCUS_DOWN) }
     }
 
-    fun showRadar() {
-        currentScreen = "radar"; val r = root(this); r.addView(text(this, "Radar Scan", 24f, ThemeHelper.mint))
-        radarStatus = text(this, "Tap Start", 13f, ThemeHelper.gray); r.addView(radarStatus)
-        radarList = LinearLayout(this); r.addView(ScrollView(this).apply { addView(radarList) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        r.addView(btn(this, "Start Scan") { radar.start(adapter) }, params(this, 44))
-        r.addView(btn(this, "Stop Scan") { radar.stop(adapter) }, params(this, 44))
-        r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44)); setScreen(r); checkPerms(true)
+    fun showRadar() = showDashboard()
+    fun addRadar(n: String, a: String, t: String) {
+        // Legacy callback retained; Home now uses NotHING-only BLE discovery.
     }
-    fun addRadar(n: String, a: String, t: String) { radarList?.addView(text(this, "$n ($t)\n$a", 12f)) }
 
     fun showWifi() {
         currentScreen = "wifi"
