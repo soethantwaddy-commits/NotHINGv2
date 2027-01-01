@@ -927,7 +927,6 @@ class MainActivity : AppCompatActivity() {
         messages?.addView(LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = if (me) Gravity.END else Gravity.START; addView(b) })
         if (save) {
             history.add(Pair(me, t))
-            while (history.size > 60) history.removeAt(0)
             ChatStorage.save(this, history)
             if (me) sound.send() else sound.recv()
         }
@@ -1020,7 +1019,6 @@ class MainActivity : AppCompatActivity() {
         messages?.addView(LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = if (me) Gravity.END else Gravity.START; addView(iv, LinearLayout.LayoutParams(dp(this@MainActivity, 160), dp(this@MainActivity, 160))) })
         if (save) {
             history.add(Pair(me, payload))
-            while (history.size > 60) history.removeAt(0)
             ChatStorage.save(this, history)
             if (me) sound.send() else sound.recv()
         }
