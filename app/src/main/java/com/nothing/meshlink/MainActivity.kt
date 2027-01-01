@@ -6,6 +6,9 @@ import com.nothing.meshlink.core.security.MessageCrypto
 import android.Manifest
 import android.bluetooth.*
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
@@ -64,6 +67,8 @@ class MainActivity : AppCompatActivity() {
     private var appResumed = false
     private var reconnectScheduled = false
     private var reconnectAttempts = 0
+    private var pendingBondAddress: String? = null
+    private var bondReceiver: BroadcastReceiver? = null
     private var outboxRetryRunnable: Runnable? = null
     private val nearbyBluetooth by lazy {
         NearbyBluetooth(this, { device, _ ->
@@ -111,6 +116,30 @@ class MainActivity : AppCompatActivity() {
             it.second.startsWith("IMG|") || it.second.startsWith("FILE_") ||
                 it.second.startsWith("🎤 Voice note")
         })
+        bondReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != BluetoothDevice.ACTION_BOND_STATE_CHANGED) return
+                @Suppress("DEPRECATION")
+                val device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE) as? BluetoothDevice ?: return
+                val state = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE)
+                val address = try { device.address } catch (_: SecurityException) { return }
+                if (state == BluetoothDevice.BOND_BONDED && pendingBondAddress == address) {
+                    pendingBondAddress = null
+                    radarStatus?.text = "Paired • Connecting to NotHING user…"
+                    connectDev(device)
+                } else if (state == BluetoothDevice.BOND_NONE && pendingBondAddress == address) {
+                    pendingBondAddress = null
+                    radarStatus?.text = "Pairing cancelled"
+                }
+            }
+        }
+        val bondFilter = IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(bondReceiver, bondFilter, Context.RECEIVER_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(bondReceiver, bondFilter)
+        }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when (currentScreen) {
@@ -618,9 +647,10 @@ class MainActivity : AppCompatActivity() {
             reconnectAttempts = 0
             if (device.bondState == BluetoothDevice.BOND_BONDED) connectDev(device)
             else {
+                pendingBondAddress = device.address
                 val started = device.createBond()
-                radarStatus?.text = if (started) "Pairing with NotHING user…" else "Could not start pairing"
-                Toast.makeText(this, "Pair the device, then tap Connect again", Toast.LENGTH_LONG).show()
+                if (!started) pendingBondAddress = null
+                radarStatus?.text = if (started) "Confirm Bluetooth pairing…" else "Could not start pairing"
             }
         } catch (_: SecurityException) {
             requestNearbyPermissions()
