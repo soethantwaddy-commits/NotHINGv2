@@ -680,7 +680,7 @@ class MainActivity : AppCompatActivity() {
                 nearbyDevices.size,
                 connectedNearbyName ?: prefs.getString("last_peer_display_name", null)
             )
-            contentDescription = tr("Tap radar to start or stop nearby NotHING discovery", "အနီးအနား NotHING အသုံးပြုသူများကို ရှာဖွေရန် Radar ကိုနှိပ်ပါ")
+            contentDescription = tr("Tap to discover, tap again to stop, or tap a connected Radar to disconnect", "ရှာဖွေရန်နှိပ်ပါ၊ ရပ်ရန်ထပ်နှိပ်ပါ၊ ချိတ်ဆက်ထားပါက ဖြုတ်ရန်နှိပ်ပါ")
             setOnClickListener {
                 animate().scaleX(0.985f).scaleY(0.985f).setDuration(90L).withEndAction {
                     animate().scaleX(1f).scaleY(1f).setDuration(110L).start()
@@ -702,7 +702,7 @@ class MainActivity : AppCompatActivity() {
         renderNearbyUsers()
         screen.addView(ScrollView(this).apply { addView(radarUsers) },
             LinearLayout.LayoutParams(-1, dp(this, 76)))
-        screen.addView(text(this, tr("Tap the radar to discover • Tap again to stop", "ရှာဖွေရန် Radar ကိုနှိပ်ပါ • ရပ်ရန် ထပ်နှိပ်ပါ"), 11f, ThemeHelper.gray))
+        screen.addView(text(this, tr("Tap to discover • Tap again to stop • Tap connected Radar to disconnect", "ရှာဖွေရန်နှိပ်ပါ • ရပ်ရန်ထပ်နှိပ်ပါ • ချိတ်ဆက်ထားပါက ဖြုတ်ရန်နှိပ်ပါ"), 11f, ThemeHelper.gray))
         addBottomNavigation(screen, "home")
         setScreen(screen)
     }
