@@ -349,6 +349,12 @@ class MainActivity : AppCompatActivity() {
             requestNearbyPermissions()
             return
         }
+        if (adapter?.isEnabled != true) {
+            radarScanning = false
+            radarView?.setState(false, false, nearbyDevices.size)
+            radarStatus?.text = tr("Turn on Bluetooth to search nearby users", "အနီးအနားအသုံးပြုသူများကို ရှာရန် Bluetooth ဖွင့်ပါ")
+            return
+        }
         nearbyDevices.clear()
         renderNearbyUsers()
         radarScanning = true
