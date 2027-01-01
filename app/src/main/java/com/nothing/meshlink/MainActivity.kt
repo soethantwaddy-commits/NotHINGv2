@@ -161,12 +161,27 @@ class MainActivity : AppCompatActivity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 102) {
-            if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
+            val scanAndConnectGranted = if (Build.VERSION.SDK_INT >= 31) {
+                checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED &&
+                    checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+            } else {
+                checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            }
+            if (scanAndConnectGranted) {
+                if (Build.VERSION.SDK_INT >= 31 &&
+                    prefs.getBoolean("nearby_visible_enabled", true) &&
+                    checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) != PackageManager.PERMISSION_GRANTED) {
+                    prefs.edit().putBoolean("nearby_visible_enabled", false).apply()
+                    Toast.makeText(this, "Nearby visibility is off; discovery can still continue", Toast.LENGTH_LONG).show()
+                }
                 startRadarScan()
             } else {
                 radarScanning = false
                 radarView?.setState(false, btPeers.any { it.isConnected }, nearbyDevices.size)
-                radarStatus?.text = "Bluetooth permission is needed to search nearby users"
+                radarStatus?.text = tr(
+                    "Bluetooth permission is needed to search nearby users",
+                    "အနီးအနားအသုံးပြုသူများကို ရှာဖွေရန် Bluetooth ခွင့်ပြုချက် လိုအပ်သည်"
+                )
             }
         }
         else if (requestCode == 103) {
