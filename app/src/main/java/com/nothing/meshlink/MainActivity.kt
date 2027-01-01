@@ -1572,11 +1572,13 @@ class MainActivity : AppCompatActivity() {
         content.addView(btn(this, tr("Chat Settings", "Chat ဆက်တင်များ")) { showChatSettings() }, params(this, 44))
         content.addView(btn(this, tr("Account & Privacy", "အကောင့်နှင့် ကိုယ်ရေးလုံခြုံမှု")) { showAccountSettings() }, params(this, 44))
         content.addView(btn(this, tr("About NotHING", "NotHING အကြောင်း")) { showAbout() }, params(this, 44))
-        content.addView(btn(this, "Sound: ${if (sound.enabled) "ON" else "OFF"}") {
-            sound.enabled = !sound.enabled
-            prefs.edit().putBoolean("sound_enabled", sound.enabled).apply()
-            showSettings()
-        }, params(this, 40))
+        content.addView(text(
+            this,
+            tr("Sound effects will be added after final build and device verification.",
+                "Final Build နှင့် ဖုန်းစမ်းသပ်မှု ပြီးမှ Sound Effects ထည့်သွင်းမည်။"),
+            11f,
+            ThemeHelper.gray
+        ))
         content.addView(text(this, tr("Privacy & Security", "ကိုယ်ရေးလုံခြုံမှုနှင့် လုံခြုံရေး"), 12f, ThemeHelper.gray).apply {
             gravity = Gravity.START
             setPadding(0, dp(this@MainActivity, 8), 0, dp(this@MainActivity, 2))
