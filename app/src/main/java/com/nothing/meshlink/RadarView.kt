@@ -83,8 +83,15 @@ class RadarView(context: Context) : View(context) {
             canvas.drawCircle(cx, cy, dp(7f), fillPaint)
             canvas.drawCircle(cx + radius * 0.62f, cy - radius * 0.48f, dp(6f), fillPaint)
             canvas.drawCircle(cx + radius * 0.62f, cy - radius * 0.48f, dp(13f), linePaint)
-            canvas.drawText("YOU", cx, cy + dp(24f), mutedPaint)
-            canvas.drawText("CONNECTED", cx + radius * 0.55f, cy - radius * 0.48f - dp(17f), mutedPaint)
+            val isMyanmar = context.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
+                .getString("app_lang", "en-GB") == "my"
+            canvas.drawText(if (isMyanmar) "သင်" else "YOU", cx, cy + dp(24f), mutedPaint)
+            canvas.drawText(
+                if (isMyanmar) "ချိတ်ဆက်" else "CONNECTED",
+                cx + radius * 0.55f,
+                cy - radius * 0.48f - dp(17f),
+                mutedPaint
+            )
         } else if (peerCount > 0) {
             val points = minOf(peerCount, 8)
             repeat(points) { index ->
