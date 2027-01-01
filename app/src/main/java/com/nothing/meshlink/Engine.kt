@@ -404,6 +404,29 @@ object MeshOutbox {
 }
 
 
+object MessageStore {
+    @Synchronized
+    fun saveOutgoing(
+        context: Context,
+        conversationId: String,
+        text: String,
+        packet: String
+    ): Boolean {
+        val db = try { MessageDatabase.writable(context) } catch (_: Exception) { return false }
+        return try {
+            db.beginTransaction()
+            val messageSaved = ChatStorage.append(context, conversationId, true, text)
+            val packetQueued = messageSaved && MeshOutbox.enqueue(context, packet)
+            if (packetQueued) db.setTransactionSuccessful()
+            packetQueued
+        } catch (_: Exception) {
+            false
+        } finally {
+            if (db.inTransaction()) db.endTransaction()
+        }
+    }
+}
+
 object MeshReceipts {
     private const val PREFS = "nothing_prefs"
     private const val KEY = "mesh_unread_receipts"

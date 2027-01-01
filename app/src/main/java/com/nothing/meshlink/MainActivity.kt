@@ -1068,47 +1068,32 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, tr("Messages are limited to 8 KB", "မက်ဆေ့ချ်အရွယ်အစား 8 KB ထက် မကျော်ရပါ"), Toast.LENGTH_LONG).show()
             return
         }
-        if (!addBubble(message, true, true)) {
-            Toast.makeText(this, "Could not securely save this message", Toast.LENGTH_LONG).show()
+        val payload = MessagePayload.encodeText(message)
+        val securePayload = if (MessageCrypto.isEnabled(this)) {
+            MessageCrypto.encrypt(this, payload) ?: run {
+                status?.text = tr("Encryption failed • message not sent", "စာဝှက်မရပါ • မပို့နိုင်ပါ")
+                return
+            }
+        } else payload
+        val destination = connectedPeerNodeId ?: prefs.getString("last_peer_node_id", null) ?: "ALL"
+        val packet = MeshHelper.wrap(securePayload, 4, localNodeId, destination)
+        if (!MessageStore.saveOutgoing(this, currentConversationId, message, packet)) {
+            Toast.makeText(this, tr("Could not securely save this message", "မက်ဆေ့ချ်ကို လုံခြုံစွာ မသိမ်းနိုင်ပါ"), Toast.LENGTH_LONG).show()
             return
         }
-        if (!sendRaw(MessagePayload.encodeText(message))) {
-            status?.text = "Message saved locally • encryption failed, not sent"
+        MeshHelper.parse(packet)?.let { MeshHelper.fresh(it[1]) }
+        history.add(Pair(true, message))
+        addBubble(message, true, false)
+        sound.send()
+        sendPacket(packet)
+        if (btPeers.any { it.isConnected }) {
+            status?.text = tr("Sending message…", "မက်ဆေ့ချ် ပို့နေသည်…")
+            scheduleOutboxRetry()
+        } else {
+            status?.text = tr("Saved locally • waiting for a Bluetooth connection", "ဖုန်းထဲတွင် သိမ်းထားသည် • Bluetooth ချိတ်ဆက်မှုကို စောင့်နေသည်")
         }
         prefs.edit().remove("chat_draft").apply()
         input?.setText("")
-    }
-
-    fun sendRaw(payload: String, waitForWrite: Boolean = false): Boolean {
-        val securePayload = if (MessageCrypto.isEnabled(this) &&
-            (payload.startsWith("MSG|") || payload.startsWith("MSG64|") || payload.startsWith("IMG|"))) {
-            MessageCrypto.encrypt(this, payload) ?: run {
-                status?.post { status?.text = "Encryption failed • message not sent" }
-                return false
-            }
-        } else payload
-
-        val destination = connectedPeerNodeId ?: prefs.getString("last_peer_node_id", null) ?: "ALL"
-        val packet = MeshHelper.wrap(securePayload, 4, localNodeId, destination)
-        val parsed = MeshHelper.parse(packet)
-        if (parsed != null) {
-            MeshHelper.fresh(parsed[1])
-            if (payload.startsWith("MSG|") || payload.startsWith("MSG64|") || payload.startsWith("IMG|")) {
-                if (!MeshOutbox.enqueue(this, packet)) {
-                    status?.post { status?.text = "Could not securely queue this message" }
-                    return false
-                }
-            }
-        }
-        val transportAccepted = sendPacket(packet, waitForWrite)
-        if (waitForWrite && !transportAccepted) {
-            status?.post { status?.text = "Connection lost • file transfer stopped" }
-            return false
-        }
-        if (btPeers.none { it.isConnected }) {
-            status?.post { status?.text = "Saved locally • waiting for a Bluetooth connection" }
-        }
-        return true
     }
 
     fun sendControl(payload: String, destination: String) {
