@@ -949,11 +949,22 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun readBoundedLine(reader: BufferedReader, maxChars: Int = 65_536): String? {
+        val line = StringBuilder()
+        while (true) {
+            val next = reader.read()
+            if (next == -1) return if (line.isEmpty()) null else line.toString()
+            if (next == '\n'.code) return line.toString().removeSuffix("\r")
+            if (line.length >= maxChars) throw IOException("Bluetooth packet exceeded the allowed size")
+            line.append(next.toChar())
+        }
+    }
+
     fun readBt(socket: BluetoothSocket) = thread(name = "mesh-bt-reader") {
         val address = try { socket.remoteDevice.address } catch (_: Exception) { "" }
         try {
             val reader = BufferedReader(socket.inputStream.bufferedReader(Charsets.UTF_8))
-            val hello = reader.readLine() ?: throw IOException("Peer closed before NotHING handshake")
+            val hello = readBoundedLine(reader, 2048) ?: throw IOException("Peer closed before NotHING handshake")
             val identity = PeerHandshake.parseHello(this, hello)
                 ?: throw IOException("Not a compatible or authenticated NotHING user")
             if (identity.userId == localUserId || identity.nodeId == localNodeId) throw IOException("Duplicate local device identity")
@@ -975,7 +986,7 @@ class MainActivity : AppCompatActivity() {
             if (!appResumed) notificationHelper.showConnection(identity.displayName)
             flushOutbox()
             while (socket.isConnected) {
-                val line = reader.readLine() ?: break
+                val line = readBoundedLine(reader) ?: break
                 onLine(line)
             }
         } catch (_: Exception) {
@@ -1035,6 +1046,10 @@ class MainActivity : AppCompatActivity() {
     fun sendText(t: String) {
         val message = t.trim()
         if (message.isEmpty()) return
+        if (message.toByteArray(Charsets.UTF_8).size > 8_192) {
+            Toast.makeText(this, tr("Messages are limited to 8 KB", "မက်ဆေ့ချ်အရွယ်အစား 8 KB ထက် မကျော်ရပါ"), Toast.LENGTH_LONG).show()
+            return
+        }
         if (!addBubble(message, true, true)) {
             Toast.makeText(this, "Could not securely save this message", Toast.LENGTH_LONG).show()
             return

@@ -304,9 +304,11 @@ object MessagePayload {
         "MSG64|" + Base64.encodeToString(text.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
 
     fun decodeText(payload: String): String? {
-        if (!payload.startsWith("MSG64|")) return null
+        if (!payload.startsWith("MSG64|") || payload.length > 11_000) return null
         return try {
-            String(Base64.decode(payload.removePrefix("MSG64|"), Base64.DEFAULT), Charsets.UTF_8)
+            val decoded = Base64.decode(payload.removePrefix("MSG64|"), Base64.DEFAULT)
+            if (decoded.isEmpty() || decoded.size > 8_192) null
+            else String(decoded, Charsets.UTF_8)
         } catch (_: Exception) { null }
     }
 }
