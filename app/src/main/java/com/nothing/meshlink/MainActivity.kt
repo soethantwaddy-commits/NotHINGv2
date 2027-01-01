@@ -203,6 +203,14 @@ class MainActivity : AppCompatActivity() {
         content.addView(text(this, getString(R.string.welcome_subtitle), 15f, Color.WHITE).apply {
             setPadding(0, dp(this@MainActivity, 12), 0, 0)
         })
+        val creatorCredit = text(this, "SoE tHant WADDY", 16f, ThemeHelper.mint).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            alpha = 0f
+            translationY = dp(this@MainActivity, 14).toFloat()
+            setPadding(0, dp(this@MainActivity, 12), 0, 0)
+        }
+        content.addView(creatorCredit)
+        creatorCredit.animate().alpha(1f).translationY(0f).setStartDelay(350L).setDuration(850L).start()
         content.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
         content.addView(text(this, getString(R.string.welcome_stay), 19f, Color.WHITE))
         content.addView(btn(this, getString(R.string.get_started)) {
@@ -291,70 +299,110 @@ class MainActivity : AppCompatActivity() {
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(header)
         val items = listOf(
-            Triple("Home", R.drawable.ic_nav_home) { showDashboard() },
-            Triple(getString(R.string.menu_chat), R.drawable.ic_nav_chat) { showChat() },
-            Triple("Radar", R.drawable.ic_nav_radar) { showRadar() },
-            Triple(getString(R.string.menu_settings), R.drawable.ic_nav_settings) { showSettings() },
-            Triple(getString(R.string.menu_contacts), R.drawable.ic_nav_contacts) { showContacts() },
-            Triple(getString(R.string.menu_wifi), R.drawable.ic_nav_wifi) { showWifi() },
-            Triple(getString(R.string.menu_mesh), R.drawable.ic_nav_mesh) { showMesh() },
-            Triple(getString(R.string.menu_about), R.drawable.ic_nav_about) { showAbout() }
+            Triple("Home", "Overview & Status", R.drawable.ic_nav_home) { showDashboard() },
+            Triple(getString(R.string.menu_chat), "Message & Group", R.drawable.ic_nav_chat) { showChat() },
+            Triple("Radar", "Find Nearby", R.drawable.ic_nav_radar) { showRadar() },
+            Triple(getString(R.string.menu_settings), "App Preferences", R.drawable.ic_nav_settings) { showSettings() },
+            Triple(getString(R.string.menu_contacts), "Manage Peers", R.drawable.ic_nav_contacts) { showContacts() },
+            Triple(getString(R.string.menu_wifi), "Direct Connect", R.drawable.ic_nav_wifi) { showWifi() },
+            Triple(getString(R.string.menu_mesh), "Mesh Network", R.drawable.ic_nav_mesh) { showMesh() },
+            Triple(getString(R.string.menu_about), "App Information", R.drawable.ic_nav_about) { showAbout() }
         )
-        val grid = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(this@MainActivity, 2), dp(this@MainActivity, 2),
-                dp(this@MainActivity, 2), dp(this@MainActivity, 8))
-        }
-        items.forEachIndexed { index, item ->
-            if (index % 4 == 0) {
-                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; weightSum = 4f }
-                grid.addView(row, LinearLayout.LayoutParams(-1, dp(this, 124)).apply {
-                    bottomMargin = dp(this@MainActivity, 8)
-                })
-                for (column in 0 until 4) {
-                    val tileIndex = index + column
-                    if (tileIndex >= items.size) break
-                    val tile = items[tileIndex]
-                    val card = LinearLayout(this).apply {
-                        orientation = LinearLayout.VERTICAL
-                        gravity = Gravity.CENTER
-                        setPadding(dp(this@MainActivity, 5), dp(this@MainActivity, 6),
-                            dp(this@MainActivity, 5), dp(this@MainActivity, 6))
-                        background = GradientDrawable().apply {
-                            setColor(ThemeHelper.panel)
-                            cornerRadius = dp(this@MainActivity, 14).toFloat()
-                            setStroke(dp(this@MainActivity, 1), Color.argb(105, 0, 230, 190))
-                        }
-                        isClickable = true
-                        isFocusable = true
-                        setOnClickListener { sound.click(); tile.third.invoke() }
-                    }
-                    val iconSize = (resources.configuration.screenWidthDp / 10).coerceIn(30, 38)
-                    card.addView(ImageView(this).apply {
-                        setImageResource(tile.second)
-                        setColorFilter(ThemeHelper.mint)
-                        scaleType = ImageView.ScaleType.FIT_CENTER
-                        adjustViewBounds = true
-                        setPadding(dp(this@MainActivity, 1), dp(this@MainActivity, 1),
-                            dp(this@MainActivity, 1), dp(this@MainActivity, 1))
-                        contentDescription = tile.first
-                    }, LinearLayout.LayoutParams(dp(this, iconSize), dp(this, iconSize)))
-                    card.addView(text(this, tile.first, 10.5f, Color.WHITE).apply {
-                        gravity = Gravity.CENTER
-                        maxLines = 2
-                        setPadding(0, dp(this@MainActivity, 5), 0, 0)
-                        typeface = Typeface.DEFAULT_BOLD
-                    }, LinearLayout.LayoutParams(-1, -2))
-                    row.addView(card, LinearLayout.LayoutParams(0, -1, 1f).apply {
-                        if (column > 0) marginStart = dp(this@MainActivity, 4)
-                        if (column < 3) marginEnd = dp(this@MainActivity, 4)
-                    })
-                }
+
+        val meshStatus = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(this@MainActivity, 14), dp(this@MainActivity, 12),
+                dp(this@MainActivity, 14), dp(this@MainActivity, 12))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.rgb(10, 34, 54), Color.rgb(20, 24, 58))
+            ).apply {
+                cornerRadius = dp(this@MainActivity, 18).toFloat()
+                setStroke(dp(this@MainActivity, 1), ThemeHelper.mint)
             }
         }
+        meshStatus.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_nav_mesh)
+            setColorFilter(ThemeHelper.mint)
+            contentDescription = "Mesh network"
+        }, LinearLayout.LayoutParams(dp(this, 42), dp(this, 42)))
+        val statusText = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(this@MainActivity, 12), 0, 0, 0)
+        }
+        statusText.addView(text(this, "Mesh Network", 17f, Color.WHITE).apply {
+            gravity = Gravity.START
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        statusText.addView(text(this,
+            "Bluetooth ${btPeers.count { it.isConnected }} • Wi-Fi ${wifiSocket?.peerCount() ?: 0} peers",
+            12f, ThemeHelper.gray).apply { gravity = Gravity.START })
+        meshStatus.addView(statusText, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(meshStatus, LinearLayout.LayoutParams(-1, dp(this, 76)).apply {
+            bottomMargin = dp(this@MainActivity, 12)
+        })
+
+        val grid = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            weightSum = 4f
+        }
+        items.chunked(2).forEach { pair ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                weightSum = 2f
+            }
+            pair.forEach { tile ->
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(this@MainActivity, 10), dp(this@MainActivity, 8),
+                        dp(this@MainActivity, 8), dp(this@MainActivity, 8))
+                    background = GradientDrawable(
+                        GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(Color.rgb(9, 42, 65), Color.rgb(15, 27, 59))
+                    ).apply {
+                        cornerRadius = dp(this@MainActivity, 16).toFloat()
+                        setStroke(dp(this@MainActivity, 1), Color.rgb(0, 170, 220))
+                    }
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { sound.click(); tile.fourth.invoke() }
+                }
+                card.addView(ImageView(this).apply {
+                    setImageResource(tile.third)
+                    setColorFilter(ThemeHelper.mint)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    contentDescription = tile.first
+                }, LinearLayout.LayoutParams(dp(this, 34), dp(this, 34)))
+                val labels = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(this@MainActivity, 8), 0, 0, 0)
+                }
+                labels.addView(text(this, tile.first, 14f, Color.WHITE).apply {
+                    gravity = Gravity.START
+                    maxLines = 1
+                    typeface = Typeface.DEFAULT_BOLD
+                })
+                labels.addView(text(this, tile.second, 10f, ThemeHelper.gray).apply {
+                    gravity = Gravity.START
+                    maxLines = 1
+                })
+                card.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(card, LinearLayout.LayoutParams(0, -1, 1f).apply {
+                    if (row.childCount > 0) marginStart = dp(this@MainActivity, 6)
+                    marginEnd = dp(this@MainActivity, 3)
+                })
+            }
+            grid.addView(row, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+                bottomMargin = dp(this@MainActivity, 7)
+            })
+        }
         root.addView(grid, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(text(this, getString(R.string.just_nothing), 11f, ThemeHelper.mint).apply {
-            setPadding(0, dp(this@MainActivity, 6), 0, dp(this@MainActivity, 4))
+        root.addView(text(this, "◇  SECURE  •  ENCRYPTED  •  RELIABLE  ◇", 11f, ThemeHelper.mint).apply {
+            setPadding(0, dp(this@MainActivity, 8), 0, dp(this@MainActivity, 5))
+            typeface = Typeface.DEFAULT_BOLD
         })
         setScreen(root)
     }
@@ -1010,5 +1058,21 @@ Offline communication project.""",
         root.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46))
         setScreen(root)
     }
-    fun showAbout() { currentScreen = "about"; val r = root(this); r.addView(text(this, "About", 24f, ThemeHelper.mint)); r.addView(text(this, getString(R.string.about_desc) + "\n\nVersion " + packageManager.getPackageInfo(packageName, 0).versionName + "\n\n© 2026 JUST NotHING", 15f, ThemeHelper.gray)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46)); setScreen(r) }
+    fun showAbout() {
+        currentScreen = "about"
+        val r = root(this)
+        r.addView(text(this, "About", 24f, ThemeHelper.mint).apply {
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        r.addView(text(this,
+            getString(R.string.about_desc) + "\n\nVersion " +
+                packageManager.getPackageInfo(packageName, 0).versionName,
+            15f, ThemeHelper.gray))
+        r.addView(text(this, "NotHING × SoE tHant WADDY", 19f, ThemeHelper.mint).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(this@MainActivity, 24), 0, dp(this@MainActivity, 24))
+        })
+        r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46))
+        setScreen(r)
+    }
 }
