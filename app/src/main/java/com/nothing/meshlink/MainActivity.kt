@@ -554,14 +554,20 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= 31) {
             checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED &&
                 checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED &&
-                checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED
+                (!prefs.getBoolean("nearby_visible_enabled", true) ||
+                    checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED)
         } else checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     private fun requestNearbyPermissions() {
-        val needed = if (Build.VERSION.SDK_INT >= 31) arrayOf(
-            Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
-            Manifest.permission.BLUETOOTH_ADVERTISE
-        ) else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        val needed = if (Build.VERSION.SDK_INT >= 31) {
+            buildList {
+                add(Manifest.permission.BLUETOOTH_SCAN)
+                add(Manifest.permission.BLUETOOTH_CONNECT)
+                if (prefs.getBoolean("nearby_visible_enabled", true)) {
+                    add(Manifest.permission.BLUETOOTH_ADVERTISE)
+                }
+            }
+        } else listOf(Manifest.permission.ACCESS_FINE_LOCATION)
         val missing = needed.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 102)
     }
@@ -784,6 +790,10 @@ class MainActivity : AppCompatActivity() {
             try { adapter?.cancelDiscovery() } catch (_: Exception) {}
             val listener = adapter?.listenUsingRfcommWithServiceRecord("NotHING", uuid)
                 ?: throw IllegalStateException("Bluetooth is unavailable")
+            if (!radarScanning || !appResumed) {
+                try { listener.close() } catch (_: Exception) {}
+                return@thread
+            }
             serverSocket = listener
             runOnUiThread { status?.text = "Bluetooth is listening for peers…" }
             while (serverSocket === listener) {
