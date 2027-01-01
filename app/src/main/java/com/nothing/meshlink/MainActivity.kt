@@ -14,6 +14,8 @@ import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
@@ -32,8 +34,10 @@ import com.nothing.meshlink.ThemeHelper.root
 import com.nothing.meshlink.ThemeHelper.text
 import java.io.BufferedReader
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
 import java.util.concurrent.Executors
 
@@ -62,6 +66,11 @@ class MainActivity : AppCompatActivity() {
     private var radarScanning = false
     private var connectedNearbyName: String? = null
     private val nearbyDevices = linkedMapOf<String, BluetoothDevice>()
+    private val verifiedPeerNames = ConcurrentHashMap<String, String>()
+    private val reconnectHandler = Handler(Looper.getMainLooper())
+    private var appResumed = false
+    private var reconnectScheduled = false
+    private var reconnectAttempts = 0
     private val nearbyBluetooth by lazy {
         NearbyBluetooth(this, { device, _ ->
             runOnUiThread {
@@ -139,10 +148,17 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        appResumed = true
         if (::wifiHelper.isInitialized) wifiHelper.register()
+        if (btPeers.none { it.isConnected }) {
+            prefs.getString("last_peer_address", null)?.let { scheduleReconnect(it) }
+        }
     }
 
     override fun onPause() {
+        appResumed = false
+        reconnectHandler.removeCallbacksAndMessages(null)
+        reconnectScheduled = false
         if (::wifiHelper.isInitialized) wifiHelper.unregister()
         radar.stop(adapter)
         if (hasNearbyPermissions()) nearbyBluetooth.stopAll()
@@ -152,6 +168,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        reconnectHandler.removeCallbacksAndMessages(null)
         try { voiceRecorder?.stop() } catch (_: Exception) {}
         try { voiceRecorder?.release() } catch (_: Exception) {}
         voiceRecorder = null
@@ -219,6 +236,55 @@ class MainActivity : AppCompatActivity() {
     }
     fun exitDialog() {
         AlertDialog.Builder(this).setTitle("Exit").setMessage("Exit app?").setPositiveButton("Yes") { _, _ -> finish() }.setNegativeButton("No", null).show()
+    }
+
+    private fun sendPeerHello(socket: BluetoothSocket): Boolean {
+        val line = PeerHandshake.createHello(
+            this,
+            localNodeId,
+            prefs.getString("profile_display_name", "NotHING User") ?: "NotHING User"
+        ) ?: return false
+        return try {
+            synchronized(socket) {
+                socket.outputStream.write((line + "\n").toByteArray(Charsets.UTF_8))
+                socket.outputStream.flush()
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun scheduleReconnect(address: String) {
+        if (!appResumed || address.isBlank() || reconnectScheduled ||
+            prefs.getString("last_peer_address", null) != address ||
+            btPeers.any { it.isConnected }) return
+        val delays = longArrayOf(2_000L, 4_000L, 8_000L, 15_000L, 30_000L)
+        if (reconnectAttempts >= delays.size) {
+            status?.post { status?.text = "Reconnect paused • Tap Radar to reconnect manually" }
+            return
+        }
+        val delay = delays[reconnectAttempts++]
+        reconnectScheduled = true
+        reconnectHandler.postDelayed({
+            reconnectScheduled = false
+            if (!appResumed || btPeers.any { it.isConnected }) return@postDelayed
+            try {
+                val device = adapter?.getRemoteDevice(address)
+                if (device == null) {
+                    status?.text = "Saved Bluetooth device is unavailable"
+                } else if (device.bondState == BluetoothDevice.BOND_BONDED) {
+                    status?.text = "Reconnecting to your last NotHING chat…"
+                    connectDev(device)
+                } else {
+                    status?.text = "Pair with the previous device to reconnect"
+                }
+            } catch (_: SecurityException) {
+                status?.text = "Bluetooth permission is required to reconnect"
+            } catch (_: Exception) {
+                scheduleReconnect(address)
+            }
+        }, delay)
     }
 
     fun showWelcome() {
@@ -515,9 +581,7 @@ class MainActivity : AppCompatActivity() {
         val list = radarUsers ?: return
         list.removeAllViews()
         nearbyDevices.values.forEach { device ->
-            val name = try { device.name?.takeIf { it.isNotBlank() } ?: "NotHING User" }
-                catch (_: SecurityException) { "NotHING User" }
-            list.addView(btn(this, "$name  •  Connect") { connectNearbyDevice(device) },
+            list.addView(btn(this, "NotHING user  •  Connect") { connectNearbyDevice(device) },
                 LinearLayout.LayoutParams(-1, dp(this, 38)).apply {
                     bottomMargin = dp(this@MainActivity, 3)
                 })
@@ -526,6 +590,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun connectNearbyDevice(device: BluetoothDevice) {
         try {
+            reconnectAttempts = 0
             if (device.bondState == BluetoothDevice.BOND_BONDED) connectDev(device)
             else {
                 val started = device.createBond()
@@ -698,17 +763,20 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread { status?.text = "Bluetooth is listening for peers…" }
             while (serverSocket === listener) {
                 val socket = listener.accept()
+                if (!sendPeerHello(socket)) {
+                    try { socket.close() } catch (_: Exception) {}
+                    continue
+                }
                 btSocket = socket
                 btPeers.add(socket)
                 runOnUiThread {
-                    connectedNearbyName = "NotHING User"
+                    connectedNearbyName = "Verifying NotHING user…"
                     radarScanning = false
                     nearbyBluetooth.stopAll()
                     radarView?.setState(false, true, 1)
-                    radarStatus?.text = "Connected • NotHING User"
-                    status?.text = "Bluetooth peers connected: ${btPeers.size}"
+                    radarStatus?.text = "Verifying NotHING user…"
+                    status?.text = "Bluetooth connection established • Verifying app"
                 }
-                flushOutbox()
                 readBt(socket)
             }
         } catch (e: Exception) {
@@ -727,43 +795,75 @@ class MainActivity : AppCompatActivity() {
             try { adapter?.cancelDiscovery() } catch (_: Exception) {}
             val socket = device.createRfcommSocketToServiceRecord(uuid)
             socket.connect()
+            if (!sendPeerHello(socket)) {
+                try { socket.close() } catch (_: Exception) {}
+                throw IOException("Not a compatible NotHING app")
+            }
             btSocket = socket
             btPeers.add(socket)
             runOnUiThread {
-                connectedNearbyName = try { device.name ?: "NotHING User" } catch (_: Exception) { "NotHING User" }
+                connectedNearbyName = "Verifying NotHING user…"
                 radarScanning = false
                 nearbyBluetooth.stopAll()
                 radarView?.setState(false, true, 1)
-                radarStatus?.text = "Connected • ${connectedNearbyName}"
-                status?.text = "Bluetooth connected: ${connectedNearbyName}"
+                radarStatus?.text = "Verifying NotHING user…"
+                status?.text = "Bluetooth connection established • Verifying app"
             }
-            flushOutbox()
             readBt(socket)
         } catch (e: Exception) {
-            runOnUiThread { status?.text = "Bluetooth connection failed: ${e.message ?: "unknown"}" }
+            runOnUiThread {
+                status?.text = "Bluetooth connection failed: ${e.message ?: "unknown"}"
+                val savedAddress = prefs.getString("last_peer_address", null)
+                if (!savedAddress.isNullOrBlank()) scheduleReconnect(savedAddress)
+            }
         }
     }
 
     fun readBt(socket: BluetoothSocket) = thread(name = "mesh-bt-reader") {
+        val address = try { socket.remoteDevice.address } catch (_: Exception) { "" }
         try {
             val reader = BufferedReader(socket.inputStream.bufferedReader(Charsets.UTF_8))
+            val hello = reader.readLine() ?: throw IOException("Peer closed before NotHING handshake")
+            val identity = PeerHandshake.parseHello(this, hello)
+                ?: throw IOException("Not a compatible or authenticated NotHING user")
+            if (identity.nodeId == localNodeId) throw IOException("Duplicate local device identity")
+            if (address.isNotBlank()) {
+                verifiedPeerNames[address] = identity.displayName
+                prefs.edit().putString("last_peer_address", address).apply()
+            }
+            reconnectAttempts = 0
+            reconnectHandler.removeCallbacksAndMessages(null)
+            reconnectScheduled = false
+            runOnUiThread {
+                connectedNearbyName = identity.displayName
+                radarStatus?.text = "Connected • ${identity.displayName}"
+                status?.text = "Bluetooth connected • ${identity.displayName}"
+            }
+            flushOutbox()
             while (socket.isConnected) {
                 val line = reader.readLine() ?: break
                 onLine(line)
             }
         } catch (_: Exception) {
+            runOnUiThread {
+                if (currentScreen == "chat") status?.text = "Bluetooth connection ended"
+            }
         } finally {
             btPeers.remove(socket)
+            if (address.isNotBlank()) verifiedPeerNames.remove(address)
             try { socket.close() } catch (_: Exception) {}
             if (btSocket === socket) btSocket = btPeers.lastOrNull()
             runOnUiThread {
                 if (btPeers.isEmpty()) {
                     connectedNearbyName = null
-                    radarView?.setState(radarScanning, false, nearbyDevices.size)
+                    radarView?.setState(false, false, nearbyDevices.size)
                     if (currentScreen == "home") radarStatus?.text = "Disconnected • Tap radar to search again"
+                    if (currentScreen == "chat") status?.text = "Bluetooth disconnected"
+                    val saved = prefs.getString("last_peer_address", null)
+                    if (!saved.isNullOrBlank() && saved == address) scheduleReconnect(saved)
+                } else if (currentScreen == "chat") {
+                    status?.text = "Bluetooth peers connected: ${btPeers.size}"
                 }
-                if (currentScreen == "chat") status?.text =
-                    if (btPeers.isEmpty()) "Bluetooth disconnected" else "Bluetooth peers connected: ${btPeers.size}"
             }
         }
     }
@@ -775,6 +875,8 @@ class MainActivity : AppCompatActivity() {
                 val bytes = (packet + "\n").toByteArray(Charsets.UTF_8)
                 btPeers.toList().forEach { socket ->
                     try {
+                        val remoteAddress = socket.remoteDevice.address
+                        if (!verifiedPeerNames.containsKey(remoteAddress)) return@forEach
                         synchronized(socket) {
                             socket.outputStream.write(bytes)
                             socket.outputStream.flush()
