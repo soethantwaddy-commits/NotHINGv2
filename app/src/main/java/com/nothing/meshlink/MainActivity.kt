@@ -1103,6 +1103,7 @@ class MainActivity : AppCompatActivity() {
             reconnectRunnable = null
             reconnectScheduled = false
             runOnUiThread {
+                connectedNearbyName = identity.displayName
                 if (conversationChanged) {
                     history.clear()
                     history.addAll(peerHistory)
@@ -1113,7 +1114,6 @@ class MainActivity : AppCompatActivity() {
                 nearbyDevices.clear()
                 renderNearbyUsers()
                 radarView?.setState(false, true, 0, identity.displayName)
-                connectedNearbyName = identity.displayName
                 startBluetoothForegroundService(identity.displayName)
                 radarStatus?.text = tr("Connected • ${identity.displayName}", "ချိတ်ဆက်ထားသည် • ${identity.displayName}")
                 status?.text = tr("Bluetooth connected • ${identity.displayName}", "Bluetooth ချိတ်ဆက်ထားသည် • ${identity.displayName}")
