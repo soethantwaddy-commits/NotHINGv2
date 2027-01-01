@@ -244,6 +244,17 @@ object ChatStorage {
     }
 
     @Synchronized
+    fun append(ctx: Context, fromMe: Boolean, text: String) {
+        val encrypted = LocalVault.encrypt(text) ?: return
+        val values = ContentValues().apply {
+            put("direction", if (fromMe) 1 else 0)
+            put("body", encrypted)
+            put("created_at", System.currentTimeMillis())
+        }
+        MessageDatabase.writable(ctx).insertOrThrow("messages", null, values)
+    }
+
+    @Synchronized
     fun load(ctx: Context): MutableList<Pair<Boolean, String>> {
         val out = mutableListOf<Pair<Boolean, String>>()
         val db = MessageDatabase.readable(ctx)

@@ -261,11 +261,8 @@ class MainActivity : AppCompatActivity() {
             prefs.getString("last_peer_address", null) != address ||
             btPeers.any { it.isConnected }) return
         val delays = longArrayOf(2_000L, 4_000L, 8_000L, 15_000L, 30_000L)
-        if (reconnectAttempts >= delays.size) {
-            status?.post { status?.text = "Reconnect paused • Tap Radar to reconnect manually" }
-            return
-        }
-        val delay = delays[reconnectAttempts++]
+        val delay = delays[reconnectAttempts.coerceAtMost(delays.lastIndex)]
+        reconnectAttempts = (reconnectAttempts + 1).coerceAtMost(delays.lastIndex)
         reconnectScheduled = true
         reconnectHandler.postDelayed({
             reconnectScheduled = false
@@ -1081,7 +1078,7 @@ class MainActivity : AppCompatActivity() {
         })
         if (save) {
             history.add(Pair(me, t))
-            ChatStorage.save(this, history)
+            ChatStorage.append(this, me, t)
             if (me) sound.send() else sound.recv()
         }
         msgScroll?.post { msgScroll?.fullScroll(View.FOCUS_DOWN) }
