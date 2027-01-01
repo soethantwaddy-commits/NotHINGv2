@@ -185,90 +185,127 @@ class MainActivity : AppCompatActivity() {
         val root = FrameLayout(this).apply { setBackgroundColor(ThemeHelper.dark) }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(this@MainActivity, 26), dp(this@MainActivity, 36),
-                dp(this@MainActivity, 26), dp(this@MainActivity, 28))
+            gravity = Gravity.CENTER
+            setPadding(dp(this@MainActivity, 28), dp(this@MainActivity, 24),
+                dp(this@MainActivity, 28), dp(this@MainActivity, 24))
         }
-        content.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
-        content.addView(ImageView(this).apply {
-            setImageResource(R.drawable.meshlink_logo)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = getString(R.string.app_brand)
-        }, LinearLayout.LayoutParams(dp(this, 180), dp(this, 180)))
-        content.addView(text(this, getString(R.string.app_brand), 32f, ThemeHelper.mint).apply {
+
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        val brandName = text(this, "NotHING", 27f, ThemeHelper.mint).apply {
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, dp(this@MainActivity, 8), 0, dp(this@MainActivity, 2))
-        })
-        content.addView(text(this, getString(R.string.app_subtitle), 13f, Color.WHITE))
-        content.addView(text(this, getString(R.string.welcome_subtitle), 15f, Color.WHITE).apply {
-            setPadding(0, dp(this@MainActivity, 12), 0, 0)
-        })
-        val creatorCredit = text(this, "SoE tHant WADDY", 16f, ThemeHelper.mint).apply {
-            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
             alpha = 0f
-            translationY = dp(this@MainActivity, 14).toFloat()
-            setPadding(0, dp(this@MainActivity, 12), 0, 0)
+            translationY = dp(this@MainActivity, 10).toFloat()
         }
-        content.addView(creatorCredit)
-        creatorCredit.animate().alpha(1f).translationY(0f).setStartDelay(350L).setDuration(850L).start()
-        content.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
-        content.addView(text(this, getString(R.string.welcome_stay), 19f, Color.WHITE))
-        content.addView(btn(this, getString(R.string.get_started)) {
+        val separator = text(this, "×", 18f, Color.WHITE).apply {
+            gravity = Gravity.CENTER
+            alpha = 0f
+        }
+        val creator = text(this, "SoE tHant WADDY", 21f, Color.WHITE).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            alpha = 0f
+            translationY = dp(this@MainActivity, 10).toFloat()
+        }
+        brand.addView(brandName)
+        brand.addView(separator)
+        brand.addView(creator)
+        content.addView(brand, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(this@MainActivity, 28)
+        })
+        brandName.animate().alpha(1f).translationY(0f).setDuration(650L).start()
+        separator.animate().alpha(1f).setStartDelay(180L).setDuration(500L).start()
+        creator.animate().alpha(1f).translationY(0f).setStartDelay(320L).setDuration(650L).start()
+
+        val progressLabel = text(this, "0%", 12f, ThemeHelper.mint).apply {
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            progressTintList = android.content.res.ColorStateList.valueOf(ThemeHelper.mint)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(38, 51, 74))
+        }
+        content.addView(progressLabel, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(this@MainActivity, 7)
+        })
+        content.addView(progress, LinearLayout.LayoutParams(-1, dp(this, 5)).apply {
+            bottomMargin = dp(this@MainActivity, 22)
+        })
+
+        val policyRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val termsLink = text(this, "Terms & Conditions", 11f, ThemeHelper.gray).apply {
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Terms & Conditions")
+                    .setMessage("NotHING MeshLink is an offline communication app. You are responsible for the content you send and for obtaining permission before sharing another person's content. Do not use the app to harass, threaten, deceive, or distribute unlawful content. Connections depend on device compatibility, radio range, Android permissions, and network conditions. Delivery is not guaranteed. Use the app lawfully and respectfully.")
+                    .setPositiveButton("Close", null).show()
+            }
+        }
+        val policyDivider = text(this, "  •  ", 10f, ThemeHelper.gray)
+        val privacyLink = text(this, "Privacy Policy", 11f, ThemeHelper.gray).apply {
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Privacy Policy")
+                    .setMessage("The app is designed for direct device-to-device communication. It does not require an account to use its local Bluetooth and Wi-Fi Direct features. Chat history, contacts, settings, and pending message data are stored locally on this device. Android system permissions are used for related app features. Local app data is protected using Android Keystore-backed encryption. Optional shared-key encryption protects text and image messages when enabled; file and voice-note transfers are not protected by that shared key.")
+                    .setPositiveButton("Close", null).show()
+            }
+        }
+        policyRow.addView(termsLink)
+        policyRow.addView(policyDivider)
+        policyRow.addView(privacyLink)
+        content.addView(policyRow)
+
+        val accepted = CheckBox(this).apply {
+            text = "I have read all & I accept"
+            textSize = 11f
+            setTextColor(ThemeHelper.gray)
+            gravity = Gravity.CENTER
+            buttonTintList = android.content.res.ColorStateList.valueOf(ThemeHelper.mint)
+            setPadding(0, dp(this@MainActivity, 8), 0, 0)
+        }
+        content.addView(accepted, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(this@MainActivity, 5)
+        })
+        accepted.setOnCheckedChangeListener { _, checked ->
+            if (!checked) return@setOnCheckedChangeListener
+            accepted.isEnabled = false
+            prefs.edit().putBoolean("policies_accepted", true).apply()
             sound.click()
-            showPolicies()
-        }, LinearLayout.LayoutParams(-1, dp(this, 56)).apply {
-            topMargin = dp(this@MainActivity, 18)
-        })
-        content.addView(text(this, getString(R.string.just_nothing), 12f, ThemeHelper.mint).apply {
-            setPadding(0, dp(this@MainActivity, 18), 0, 0)
-        })
+            val animator = android.animation.ValueAnimator.ofInt(0, 100).apply {
+                duration = 1500L
+                interpolator = android.view.animation.DecelerateInterpolator()
+                addUpdateListener { value ->
+                    val percent = value.animatedValue as Int
+                    progress.progress = percent
+                    progressLabel.text = "$percent%"
+                }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        showMainMenu()
+                    }
+                })
+            }
+            animator.start()
+        }
+
         root.addView(content, FrameLayout.LayoutParams(-1, -1))
         setScreen(root)
     }
 
     fun showPolicies() {
-        currentScreen = "policies"
-        val root = root(this)
-        root.addView(text(this, "Terms & Privacy", 24f, ThemeHelper.mint).apply {
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        root.addView(text(this,
-            "Please read the policies before using NotHING MeshLink. Open each section to read it.",
-            13f, ThemeHelper.gray))
-        val sections = listOf(
-            "Terms of Service" to "NotHING MeshLink is an offline communication app. You are responsible for the content you send and for obtaining permission before sharing another person's content. Do not use the app to harass, threaten, deceive, or distribute unlawful content. Connections depend on device compatibility, radio range, Android permissions, and network conditions. Delivery is not guaranteed. Features and these terms may change in future versions.",
-            "Privacy Policy" to "The app is designed for direct device-to-device communication. It does not require an account to use its local Bluetooth and Wi-Fi Direct features. Chat history, contacts, settings, and pending message data are stored locally on this device. Clearing chat history removes saved chat messages from the app. Android system permissions are used for the related app features.",
-            "Bluetooth & Permissions" to "Bluetooth permissions allow the app to discover paired devices and create Bluetooth connections. Location permission may be required by Android for nearby-device discovery on some Android versions. Nearby Wi-Fi Devices permission may be required on supported Android versions for Wi-Fi Direct. Microphone permission is requested when you use voice-note recording. You can manage permissions in Android Settings; denying a permission disables the related feature.",
-            "Data & Security" to "Local app data is protected using Android Keystore-backed encryption. Optional shared-key encryption protects text and image messages when enabled and when the same key is configured on every participating device. File and voice-note transfers are not protected by that shared-key encryption. The app does not currently provide automatic key exchange, identity verification, or guaranteed end-to-end encryption. Keep your device and shared key secure.",
-            "Acceptable Use" to "Use the app lawfully and respectfully. Do not attempt to disrupt other devices, access data without permission, or use the app to transmit harmful or illegal material. You are responsible for checking that recipients are correct before sending messages or files."
-        )
-        sections.forEach { (title, body) ->
-            root.addView(btn(this, "READ • " + title) {
-                AlertDialog.Builder(this).setTitle(title).setMessage(body)
-                    .setPositiveButton("Close", null).show()
-            }, params(this, 48))
-        }
-        val accepted = CheckBox(this).apply {
-            text = "I have read and accept all Terms, Privacy, Bluetooth & Permissions, Data & Security, and Acceptable Use policies."
-            setTextColor(Color.WHITE)
-            buttonTintList = android.content.res.ColorStateList.valueOf(ThemeHelper.mint)
-            setPadding(0, dp(this@MainActivity, 10), 0, dp(this@MainActivity, 10))
-        }
-        root.addView(accepted)
-        val continueButton = btn(this, "ACCEPT ALL & CONTINUE") {
-            if (accepted.isChecked) {
-                prefs.edit().putBoolean("policies_accepted", true).apply()
-                sound.click()
-                showMainMenu()
-            }
-        }.apply { isEnabled = false; alpha = 0.45f }
-        accepted.setOnCheckedChangeListener { _, checked ->
-            continueButton.isEnabled = checked
-            continueButton.alpha = if (checked) 1f else 0.45f
-        }
-        root.addView(continueButton, params(this, 52))
-        root.addView(btn(this, "Back to Welcome") { showWelcome() }, params(this, 44))
-        setScreen(root)
+        showWelcome()
     }
 
     fun showMainMenu() {
@@ -1017,7 +1054,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(text(this,
             """NotHING MeshLink
 Version ${packageManager.getPackageInfo(packageName, 0).versionName}
-Developer: JUST NotHING
+Developer: SoE tHant WADDY
 Offline communication project.""",
             13f, ThemeHelper.gray))
         root.addView(text(this, "Privacy & Security", 13f, ThemeHelper.gray).apply {
