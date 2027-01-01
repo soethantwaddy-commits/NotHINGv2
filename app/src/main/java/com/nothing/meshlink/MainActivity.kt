@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.BroadcastReceiver
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
@@ -239,6 +240,22 @@ class MainActivity : AppCompatActivity() {
         packetExecutor.shutdown()
         try { sound.release() } catch (_: Exception) {}
         super.onDestroy()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        ThemeHelper.apply(this, prefs.getString("theme_mode", "dark"))
+        when (currentScreen) {
+            "home" -> showDashboard()
+            "chat" -> showChat()
+            "profile" -> showProfile()
+            "settings" -> showSettings()
+            "settings_notifications" -> showNotificationSettings()
+            "settings_chat" -> showChatSettings()
+            "settings_account" -> showAccountSettings()
+            "welcome" -> showWelcome()
+            else -> showDashboard()
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -615,11 +632,12 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(this@MainActivity, 5), 0, dp(this@MainActivity, 2))
         })
         radarStatus = text(this,
-            if (btPeers.any { it.isConnected }) tr("Connected • ${connectedNearbyName ?: "NotHING user"}", "ချိတ်ဆက်ထားသည် • ${connectedNearbyName ?: "NotHING user"}")
+            if (radarScanning) tr("Searching for NotHING users…", "NotHING အသုံးပြုသူများကို ရှာဖွေနေသည်…")
+            else if (btPeers.any { it.isConnected }) tr("Connected • ${connectedNearbyName ?: "NotHING user"}", "ချိတ်ဆက်ထားသည် • ${connectedNearbyName ?: "NotHING user"}")
             else tr("Ready to discover nearby NotHING users", "အနီးအနား NotHING အသုံးပြုသူများကို ရှာဖွေရန် အသင့်ဖြစ်သည်"), 12f, ThemeHelper.gray)
         screen.addView(radarStatus)
         radarView = RadarView(this).apply {
-            setState(false, btPeers.any { it.isConnected }, nearbyDevices.size)
+            setState(radarScanning, btPeers.any { it.isConnected }, nearbyDevices.size)
             contentDescription = tr("Tap radar to start or stop nearby NotHING discovery", "အနီးအနား NotHING အသုံးပြုသူများကို ရှာဖွေရန် Radar ကိုနှိပ်ပါ")
             setOnClickListener {
                 animate().scaleX(0.985f).scaleY(0.985f).setDuration(90L).withEndAction {
