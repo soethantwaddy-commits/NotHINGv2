@@ -1489,7 +1489,7 @@ class MainActivity : AppCompatActivity() {
             addSettingsSwitch(content, "Show message preview", "notification_preview", true, "မက်ဆေ့ချ်အကြိုကြည့်ရန်")
             addSettingsSwitch(content, "Connection changes", "notify_connection", true, "ချိတ်ဆက်မှု အခြေအနေပြောင်းလဲမှု")
             addSettingsSwitch(content, "Vibration", "notification_vibration", true, "တုန်ခါမှု")
-            addSettingsSwitch(content, "Notification sound", "notification_sound", false, "အသိပေးသံ")
+            content.addView(text(this, tr("Notification sounds will be added after final verification.", "Final စမ်းသပ်မှု ပြီးမှ အသိပေးသံများ ထည့်သွင်းမည်။"), 11f, ThemeHelper.gray))
             addSettingsSwitch(content, "Hide message content", "hide_notification_content", false, "မက်ဆေ့ချ်အကြောင်းအရာ ဖျောက်ရန်")
             addSettingsSwitch(content, "Do not disturb", "notification_dnd", false, "မနှောင့်ယှက်ရန်")
         }
