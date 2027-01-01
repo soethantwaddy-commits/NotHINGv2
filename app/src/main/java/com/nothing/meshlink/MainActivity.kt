@@ -10,8 +10,6 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.media.MediaRecorder
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -22,7 +20,6 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.widget.*
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
@@ -33,7 +30,6 @@ import com.nothing.meshlink.ThemeHelper.params
 import com.nothing.meshlink.ThemeHelper.root
 import com.nothing.meshlink.ThemeHelper.text
 import java.io.BufferedReader
-import java.io.File
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -54,9 +50,6 @@ class MainActivity : AppCompatActivity() {
     var messages: LinearLayout? = null
     var input: EditText? = null
     var replyQuote: String? = null
-    var voiceRecorder: MediaRecorder? = null
-    var voiceFile: File? = null
-    var voiceButton: Button? = null
     var deviceList: LinearLayout? = null
     var msgScroll: ScrollView? = null
     var radarStatus: TextView? = null
@@ -103,28 +96,17 @@ class MainActivity : AppCompatActivity() {
     val history = mutableListOf<Pair<Boolean, String>>()
     lateinit var sound: SoundManager
     lateinit var wifiHelper: WifiDirectHelper
-    lateinit var fileTransfer: FileTransferManager
     private val packetExecutor = Executors.newSingleThreadExecutor()
     private val notificationHelper by lazy { NotificationHelper(this) }
     val prefs by lazy { getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE) }
     val radar by lazy { RadarScan(this, { n, a, t -> runOnUiThread { addRadar(n, a, t) } }, { m -> runOnUiThread { radarStatus?.text = m } }) }
-    val pickImg = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        if (uri != null) sendImage(uri)
-    }
-    val pickFile = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        if (uri != null && ::fileTransfer.isInitialized) {
-            fileTransfer.send(uri) { payload -> sendRaw(payload, waitForWrite = true) }
-        }
-    }
+
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeHelper.apply(this, prefs.getString("theme_mode", "dark"))
         sound = SoundManager(this); sound.enabled = prefs.getBoolean("sound_enabled", true)
         wifiHelper = WifiDirectHelper(this).also { it.init() }
-        fileTransfer = FileTransferManager(this, { message -> runOnUiThread { status?.text = message } }, { file ->
-            runOnUiThread { addBubble("📎 File received: ${file.name}", false, true) }
-        })
         history.addAll(ChatStorage.load(this).filterNot {
             it.second.startsWith("IMG|") || it.second.startsWith("FILE_") ||
                 it.second.startsWith("🎤 Voice note")
@@ -150,10 +132,7 @@ class MainActivity : AppCompatActivity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 101) {
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startVoiceNote()
-            else Toast.makeText(this, "Microphone permission is required for voice notes", Toast.LENGTH_LONG).show()
-        } else if (requestCode == 102) {
+        if (requestCode == 102) {
             if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
                 startRadarScan()
             } else {
@@ -197,9 +176,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         reconnectHandler.removeCallbacksAndMessages(null)
-        try { voiceRecorder?.stop() } catch (_: Exception) {}
-        try { voiceRecorder?.release() } catch (_: Exception) {}
-        voiceRecorder = null
         try { wifiSocket?.close() } catch (_: Exception) {}
         btPeers.toList().forEach { try { it.close() } catch (_: Exception) {} }; btPeers.clear()
         try { btSocket?.close() } catch (_: Exception) {}
@@ -971,12 +947,6 @@ class MainActivity : AppCompatActivity() {
         input?.setText("")
     }
 
-    fun sendImage(uri: Uri) {
-        val base64 = ImageHelper.toBase64(this, uri) ?: return
-        val payload = "IMG|$base64"
-        if (!sendRaw(payload)) return
-        addImgBubble(ImageHelper.toBitmap(base64), true, true, payload)
-    }
     fun sendRaw(payload: String, waitForWrite: Boolean = false): Boolean {
         val securePayload = if (MessageCrypto.isEnabled(this) &&
             (payload.startsWith("MSG|") || payload.startsWith("MSG64|") || payload.startsWith("IMG|"))) {
@@ -1171,64 +1141,6 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
-    fun toggleVoiceNote() {
-        if (voiceRecorder == null) startVoiceNote() else stopVoiceNote()
-    }
-
-    fun startVoiceNote() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 101)
-            return
-        }
-        try {
-            val output = File(cacheDir, "voice_${System.currentTimeMillis()}.m4a")
-            val recorder = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(this) else MediaRecorder()
-            recorder.setAudioSource(MediaRecorder.AudioSource.MIC)
-            recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            recorder.setAudioEncodingBitRate(96000)
-            recorder.setAudioSamplingRate(44100)
-            recorder.setOutputFile(output.absolutePath)
-            recorder.prepare()
-            recorder.start()
-            voiceRecorder = recorder
-            voiceFile = output
-            voiceButton?.text = "Stop"
-            status?.text = "Recording voice note…"
-        } catch (e: Exception) {
-            try { voiceRecorder?.release() } catch (_: Exception) {}
-            voiceRecorder = null
-            voiceFile?.delete()
-            voiceFile = null
-            Toast.makeText(this, "Could not start recording: ${e.message}", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    fun stopVoiceNote() {
-        val recorder = voiceRecorder ?: return
-        val file = voiceFile
-        voiceRecorder = null
-        voiceFile = null
-        voiceButton?.text = "Voice"
-        try {
-            recorder.stop()
-            recorder.reset()
-            recorder.release()
-            if (file != null && file.exists() && file.length() > 0L) {
-                addBubble("🎤 Voice note • ${file.name}", true, true)
-                fileTransfer.send(Uri.fromFile(file)) { payload -> sendRaw(payload, waitForWrite = true) }
-                status?.text = "Sending voice note…"
-            } else {
-                file?.delete()
-                status?.text = "Voice note was empty"
-            }
-        } catch (e: Exception) {
-            try { recorder.release() } catch (_: Exception) {}
-            file?.delete()
-            status?.text = "Voice recording stopped"
-        }
-    }
-
     fun searchMessages() {
         val queryInput = EditText(this).apply {
             hint = "Search chat history"
@@ -1249,18 +1161,6 @@ class MainActivity : AppCompatActivity() {
                         .setMessage(result).setPositiveButton("OK", null).show()
                 }
             }.show()
-    }
-
-    fun addImgBubble(bmp: android.graphics.Bitmap?, me: Boolean, save: Boolean, payload: String) {
-        if (bmp == null) return
-        val iv = ImageView(this).apply { setImageBitmap(bmp); adjustViewBounds = true }
-        messages?.addView(LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = if (me) Gravity.END else Gravity.START; addView(iv, LinearLayout.LayoutParams(dp(this@MainActivity, 160), dp(this@MainActivity, 160))) })
-        if (save) {
-            history.add(Pair(me, payload))
-            ChatStorage.save(this, history)
-            if (me) sound.send() else sound.recv()
-        }
-        msgScroll?.post { msgScroll?.fullScroll(View.FOCUS_DOWN) }
     }
 
     fun showRadar() = showDashboard()
