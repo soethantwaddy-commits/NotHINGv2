@@ -217,41 +217,46 @@ object ChatStorage {
     private const val LEGACY_KEY = "chat_history_v2"
 
     @Synchronized
-    fun save(ctx: Context, list: List<Pair<Boolean, String>>) {
+    fun save(ctx: Context, list: List<Pair<Boolean, String>>): Boolean {
         val baseTimestamp = System.currentTimeMillis()
         val encryptedRows = list.mapIndexed { index, (fromMe, text) ->
-            val encrypted = LocalVault.encrypt(text) ?: return
+            val encrypted = LocalVault.encrypt(text) ?: return false
             Triple(fromMe, encrypted, baseTimestamp + index)
         }
         val db = MessageDatabase.writable(ctx)
         db.beginTransaction()
-        try {
+        return try {
             db.delete("messages", null, null)
             encryptedRows.forEachIndexed { index, (fromMe, encrypted, timestamp) ->
                 val values = ContentValues().apply {
                     put("direction", if (fromMe) 1 else 0)
                     put("body", encrypted)
-                    put("created_at", timestamp + index)
+                    put("created_at", timestamp)
                 }
                 db.insertOrThrow("messages", null, values)
             }
             db.setTransactionSuccessful()
+            true
         } catch (_: Exception) {
-            // Transaction rollback preserves the previously saved conversation.
+            false
         } finally {
             db.endTransaction()
         }
     }
 
     @Synchronized
-    fun append(ctx: Context, fromMe: Boolean, text: String) {
-        val encrypted = LocalVault.encrypt(text) ?: return
-        val values = ContentValues().apply {
-            put("direction", if (fromMe) 1 else 0)
-            put("body", encrypted)
-            put("created_at", System.currentTimeMillis())
+    fun append(ctx: Context, fromMe: Boolean, text: String): Boolean {
+        val encrypted = LocalVault.encrypt(text) ?: return false
+        return try {
+            val values = ContentValues().apply {
+                put("direction", if (fromMe) 1 else 0)
+                put("body", encrypted)
+                put("created_at", System.currentTimeMillis())
+            }
+            MessageDatabase.writable(ctx).insertOrThrow("messages", null, values) != -1L
+        } catch (_: Exception) {
+            false
         }
-        MessageDatabase.writable(ctx).insertOrThrow("messages", null, values)
     }
 
     @Synchronized
@@ -278,8 +283,7 @@ object ChatStorage {
                 out.add(Pair(item.optBoolean("m"), item.optString("t")))
             }
             if (out.isNotEmpty()) {
-                save(ctx, out)
-                prefs.edit().remove(LEGACY_KEY).apply()
+                if (save(ctx, out)) prefs.edit().remove(LEGACY_KEY).apply()
             }
         } catch (_: Exception) {
             return mutableListOf()

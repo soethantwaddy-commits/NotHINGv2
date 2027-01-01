@@ -960,8 +960,13 @@ class MainActivity : AppCompatActivity() {
     fun sendText(t: String) {
         val message = t.trim()
         if (message.isEmpty()) return
-        if (!sendRaw(MessagePayload.encodeText(message))) return
-        addBubble(message, true, true)
+        if (!addBubble(message, true, true)) {
+            Toast.makeText(this, "Could not securely save this message", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!sendRaw(MessagePayload.encodeText(message))) {
+            status?.text = "Message saved locally • encryption failed, not sent"
+        }
         prefs.edit().remove("chat_draft").apply()
         input?.setText("")
     }
@@ -1120,7 +1125,7 @@ class MainActivity : AppCompatActivity() {
         return when {
             decoded.startsWith("MSG64|") -> {
                 val message = MessagePayload.decodeText(decoded) ?: return false
-                addBubble(message, isMe, !isMe)
+                if (!addBubble(message, isMe, !isMe)) return false
                 if (!isMe && (!appResumed || currentScreen != "chat")) {
                     notificationHelper.showIncomingMessage(message)
                 }
@@ -1128,7 +1133,7 @@ class MainActivity : AppCompatActivity() {
             }
             decoded.startsWith("MSG|") -> {
                 val message = decoded.removePrefix("MSG|")
-                addBubble(message, isMe, !isMe)
+                if (!addBubble(message, isMe, !isMe)) return false
                 if (!isMe && (!appResumed || currentScreen != "chat")) {
                     notificationHelper.showIncomingMessage(message)
                 }
@@ -1139,7 +1144,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    fun addBubble(t: String, me: Boolean, save: Boolean) {
+    fun addBubble(t: String, me: Boolean, save: Boolean): Boolean {
+        if (save && !ChatStorage.append(this, me, t)) return false
         val bubble = TextView(this).apply {
             text = t
             textSize = 14f
@@ -1159,10 +1165,10 @@ class MainActivity : AppCompatActivity() {
         })
         if (save) {
             history.add(Pair(me, t))
-            ChatStorage.append(this, me, t)
             if (me) sound.send() else sound.recv()
         }
         msgScroll?.post { msgScroll?.fullScroll(View.FOCUS_DOWN) }
+        return true
     }
 
     fun toggleVoiceNote() {
