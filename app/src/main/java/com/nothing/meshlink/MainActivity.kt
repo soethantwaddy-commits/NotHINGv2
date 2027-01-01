@@ -1082,6 +1082,8 @@ class MainActivity : AppCompatActivity() {
                 it.second.startsWith("IMG|") || it.second.startsWith("FILE_") ||
                     it.second.startsWith("🎤 Voice note")
             }
+            val conversationChanged = currentConversationId != identity.userId
+            currentConversationId = identity.userId
             // This is a one-to-one Bluetooth chat; stop accepting additional peers.
             stopBluetoothListener()
             reconnectAttempts = 0
@@ -1089,8 +1091,7 @@ class MainActivity : AppCompatActivity() {
             reconnectRunnable = null
             reconnectScheduled = false
             runOnUiThread {
-                if (currentConversationId != identity.userId) {
-                    currentConversationId = identity.userId
+                if (conversationChanged) {
                     history.clear()
                     history.addAll(peerHistory)
                     if (currentScreen == "chat") showChat()
