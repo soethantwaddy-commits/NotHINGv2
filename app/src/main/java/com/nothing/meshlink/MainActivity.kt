@@ -104,6 +104,7 @@ class MainActivity : AppCompatActivity() {
     lateinit var wifiHelper: WifiDirectHelper
     lateinit var fileTransfer: FileTransferManager
     private val packetExecutor = Executors.newSingleThreadExecutor()
+    private val notificationHelper by lazy { NotificationHelper(this) }
     val prefs by lazy { getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE) }
     val radar by lazy { RadarScan(this, { n, a, t -> runOnUiThread { addRadar(n, a, t) } }, { m -> runOnUiThread { radarStatus?.text = m } }) }
     val pickImg = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
@@ -158,6 +159,15 @@ class MainActivity : AppCompatActivity() {
                 radarScanning = false
                 radarView?.setState(false, btPeers.any { it.isConnected }, nearbyDevices.size)
                 radarStatus?.text = "Bluetooth permission is needed to search nearby users"
+            }
+        }
+        else if (requestCode == 103) {
+            val granted = grantResults.isNotEmpty() &&
+                grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+            if (!granted) {
+                prefs.edit().putBoolean("notifications_enabled", false).apply()
+                Toast.makeText(this, "Notification permission was not granted", Toast.LENGTH_LONG).show()
+                showNotificationSettings()
             }
         }
     }
@@ -886,6 +896,7 @@ class MainActivity : AppCompatActivity() {
                 radarStatus?.text = "Connected • ${identity.displayName}"
                 status?.text = "Bluetooth connected • ${identity.displayName}"
             }
+            if (!appResumed) notificationHelper.showConnection(identity.displayName)
             flushOutbox()
             while (socket.isConnected) {
                 val line = reader.readLine() ?: break
@@ -1105,10 +1116,17 @@ class MainActivity : AppCompatActivity() {
             decoded.startsWith("MSG64|") -> {
                 val message = MessagePayload.decodeText(decoded) ?: return false
                 addBubble(message, isMe, !isMe)
+                if (!isMe && (!appResumed || currentScreen != "chat")) {
+                    notificationHelper.showIncomingMessage(message)
+                }
                 true
             }
             decoded.startsWith("MSG|") -> {
-                addBubble(decoded.removePrefix("MSG|"), isMe, !isMe)
+                val message = decoded.removePrefix("MSG|")
+                addBubble(message, isMe, !isMe)
+                if (!isMe && (!appResumed || currentScreen != "chat")) {
+                    notificationHelper.showIncomingMessage(message)
+                }
                 true
             }
             decoded.startsWith("IMG|") || decoded.startsWith("FILE_") -> false
@@ -1372,6 +1390,10 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(this@MainActivity, 4), 0, dp(this@MainActivity, 4), 0)
             setOnCheckedChangeListener { _, checked ->
                 prefs.edit().putBoolean(key, checked).apply()
+                if (key == "notifications_enabled" && checked && Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 103)
+                }
             }
         }
         target.addView(toggle, LinearLayout.LayoutParams(-1, dp(this, 46)))
@@ -1397,7 +1419,7 @@ class MainActivity : AppCompatActivity() {
     fun showNotificationSettings() {
         currentScreen = "settings_notifications"
         settingsSubpage("Notifications") { content ->
-            addSettingsSwitch(content, "Enable notifications", "notifications_enabled")
+            addSettingsSwitch(content, "Enable notifications", "notifications_enabled", false)
             addSettingsSwitch(content, "New message alerts", "notify_new_message")
             addSettingsSwitch(content, "Show message preview", "notification_preview")
             addSettingsSwitch(content, "Nearby NotHING users", "notify_nearby_user")
@@ -1406,7 +1428,6 @@ class MainActivity : AppCompatActivity() {
             addSettingsSwitch(content, "Notification sound", "notification_sound", false)
             addSettingsSwitch(content, "Hide message content", "hide_notification_content", false)
             addSettingsSwitch(content, "Do not disturb", "notification_dnd", false)
-            content.addView(text(this, "Notification delivery will be enabled with the final notification service.", 11f, ThemeHelper.gray))
         }
     }
 

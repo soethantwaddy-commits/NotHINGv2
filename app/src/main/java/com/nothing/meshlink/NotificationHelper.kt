@@ -1,0 +1,94 @@
+package com.nothing.meshlink
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+
+class NotificationHelper(private val context: Context) {
+    companion object {
+        private const val CHANNEL_ID = "nothing_messages_and_connections"
+    }
+
+    private val preferences = context.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
+
+    fun showIncomingMessage(message: String) {
+        if (!preferences.getBoolean("notifications_enabled", false) ||
+            !preferences.getBoolean("notify_new_message", true) ||
+            preferences.getBoolean("notification_dnd", false)) return
+        val hidden = preferences.getBoolean("hide_notification_content", false) ||
+            !preferences.getBoolean("notification_preview", true)
+        show(
+            title = "NotHING • New message",
+            body = if (hidden) "You received a message" else message.take(180),
+            notificationId = (System.currentTimeMillis() and 0x7fffffff).toInt()
+        )
+    }
+
+    fun showConnection(peerName: String) {
+        if (!preferences.getBoolean("notifications_enabled", false) ||
+            !preferences.getBoolean("notify_connection", true) ||
+            preferences.getBoolean("notification_dnd", false)) return
+        show(
+            title = "Bluetooth connected",
+            body = "Connected to $peerName",
+            notificationId = 2002
+        )
+    }
+
+    private fun show(title: String, body: String, notificationId: Int) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(CHANNEL_ID) == null) {
+            val vibration = preferences.getBoolean("notification_vibration", true)
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "NotHING messages and connections",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "New message and Bluetooth connection alerts"
+                setSound(null, null)
+                enableVibration(vibration)
+                if (vibration) vibrationPattern = longArrayOf(0, 120, 80, 120)
+            }
+            manager.createNotificationChannel(channel)
+        }
+
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            notificationId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
+        )
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(context, CHANNEL_ID)
+        } else {
+            Notification.Builder(context).setPriority(Notification.PRIORITY_DEFAULT)
+        }
+        val notification = builder
+            .setSmallIcon(R.drawable.launcher_mark)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(Notification.BigTextStyle().bigText(body))
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_MESSAGE)
+            .setDefaults(if (Build.VERSION.SDK_INT < 26 &&
+                preferences.getBoolean("notification_vibration", true)) Notification.DEFAULT_VIBRATE else 0)
+            .build()
+        try {
+            manager.notify(notificationId, notification)
+        } catch (_: SecurityException) {
+            // Permission can be revoked while the app is running.
+        }
+    }
+}
