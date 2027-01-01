@@ -46,6 +46,7 @@ class MainActivity : AppCompatActivity() {
     var btSocket: BluetoothSocket? = null
     val btPeers = CopyOnWriteArrayList<BluetoothSocket>()
     val localNodeId by lazy { MeshHelper.nodeId(this) }
+    val localUserId by lazy { ProfileIdentity.userId(this) }
     var serverSocket: BluetoothServerSocket? = null
     var currentScreen = "welcome"
     var wifiSocket: WifiSocketHelper? = null
@@ -296,6 +297,7 @@ class MainActivity : AppCompatActivity() {
     private fun sendPeerHello(socket: BluetoothSocket): Boolean {
         val line = PeerHandshake.createHello(
             this,
+            localUserId,
             localNodeId,
             prefs.getString("profile_display_name", "NotHING User") ?: "NotHING User"
         ) ?: return false
@@ -681,11 +683,19 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.START
         })
-        screen.addView(text(this, tr("LOCAL USER ID", "အသုံးပြုသူ ID"), 10f, ThemeHelper.gray).apply {
+        screen.addView(text(this, tr("USER ID", "အသုံးပြုသူ ID"), 10f, ThemeHelper.gray).apply {
             gravity = Gravity.START
             setPadding(0, dp(this@MainActivity, 18), 0, dp(this@MainActivity, 4))
         })
-        screen.addView(text(this, localNodeId, 12f, ThemeHelper.textPrimary).apply {
+        screen.addView(text(this, localUserId, 12f, ThemeHelper.textPrimary).apply {
+            gravity = Gravity.START
+            setTextIsSelectable(true)
+        })
+        screen.addView(text(this, tr("MESH NODE ID", "MESH NODE ID"), 10f, ThemeHelper.gray).apply {
+            gravity = Gravity.START
+            setPadding(0, dp(this@MainActivity, 12), 0, dp(this@MainActivity, 4))
+        })
+        screen.addView(text(this, localNodeId, 11f, ThemeHelper.textPrimary).apply {
             gravity = Gravity.START
             setTextIsSelectable(true)
         })
@@ -905,7 +915,7 @@ class MainActivity : AppCompatActivity() {
             val hello = reader.readLine() ?: throw IOException("Peer closed before NotHING handshake")
             val identity = PeerHandshake.parseHello(this, hello)
                 ?: throw IOException("Not a compatible or authenticated NotHING user")
-            if (identity.nodeId == localNodeId) throw IOException("Duplicate local device identity")
+            if (identity.userId == localUserId || identity.nodeId == localNodeId) throw IOException("Duplicate local device identity")
             if (address.isNotBlank()) {
                 verifiedPeerNames[address] = identity.displayName
                 prefs.edit().putString("last_peer_address", address).apply()
@@ -1410,7 +1420,15 @@ class MainActivity : AppCompatActivity() {
                 gravity = Gravity.START
                 setPadding(0, dp(this@MainActivity, 12), 0, dp(this@MainActivity, 4))
             })
-            content.addView(text(this, localNodeId, 12f, ThemeHelper.textPrimary).apply {
+            content.addView(text(this, localUserId, 12f, ThemeHelper.textPrimary).apply {
+                gravity = Gravity.START
+                setTextIsSelectable(true)
+            })
+            content.addView(text(this, tr("Mesh Node ID", "Mesh Node ID"), 11f, ThemeHelper.gray).apply {
+                gravity = Gravity.START
+                setPadding(0, dp(this@MainActivity, 10), 0, dp(this@MainActivity, 4))
+            })
+            content.addView(text(this, localNodeId, 11f, ThemeHelper.textPrimary).apply {
                 gravity = Gravity.START
                 setTextIsSelectable(true)
             })
