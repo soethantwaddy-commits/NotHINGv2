@@ -31,11 +31,12 @@ Wi-Fi Direct, mesh relaying, image/file transfer, and voice messaging are delibe
 
 ## Known limitations
 
-- Automatic reconnect is foreground-only. There is not yet a dedicated persistent Bluetooth foreground service; Android may suspend or terminate the connection when the app is backgrounded or reclaimed.
+- A dedicated foreground service keeps an active verified RFCOMM session alive while the app is backgrounded. Automatic reconnect still runs only while the app is foregrounded. Force-stop, task removal, or aggressive OEM battery management can still terminate the session.
 - Real two-device testing is still required for BLE discovery, pairing, RFCOMM stability, message retries, notification behavior, and battery use.
 - The optional shared key is configured manually. There is no automatic public-key exchange or key-fingerprint confirmation.
 - Without a shared key, the app handshake runs over Android's paired secure RFCOMM connection; it is not a separate end-to-end public-key identity system.
 - Only one peer can be actively connected at a time.
+- The foreground Bluetooth service displays a persistent, silent connection notification while a peer is connected.
 - Custom sound effects are intentionally not integrated yet. They are scheduled after the complete app has passed the final build and device verification stage.
 - CI compilation and unit tests do not prove real-device Bluetooth behavior.
 

@@ -80,8 +80,11 @@ This checklist is intended for the final build only. Do not ask the user to inst
 ## Background and battery
 
 - [ ] Keep a verified Bluetooth connection active while switching to another app.
-- [ ] Receive a message while the app is backgrounded and note whether Android delivers it.
+- [ ] Confirm the silent NotHING Bluetooth foreground-service notification appears.
+- [ ] Tap the service notification and confirm Chat opens.
+- [ ] Receive a message while the app is backgrounded and confirm the message notification appears when enabled.
 - [ ] Turn the screen off for an extended period and record whether the connection remains active.
+- [ ] Remove the app task and confirm the service and connection stop cleanly.
 - [ ] Force-stop or reclaim the app and confirm the documented reconnect behavior.
 - [ ] Record battery use during a 30-minute connected session.
 

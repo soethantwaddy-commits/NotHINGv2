@@ -16,7 +16,7 @@
 - **Message protocol:** `core/mesh/MeshHelper.kt` provides a bounded message envelope, TTL validation, and a bounded duplicate cache. Multi-hop relay is intentionally disabled.
 - **Security:** `core/security/MessageCrypto.kt` provides optional shared-key AES-GCM payload encryption. Local history and queued packets use Android Keystore-backed encryption in `Engine.kt`.
 - **Persistence:** SQLite stores per-peer conversation history and the durable pending outbox. Outgoing message history and its queued packet are written in one database transaction. Incoming messages are persisted before delivery acknowledgement.
-- **Notifications:** `NotificationHelper.kt` provides opt-in message and connection notifications with preview hiding, DND, and vibration preferences.
+- **Notifications and background lifetime:** `NotificationHelper.kt` provides opt-in message and connection notifications with preview hiding, DND, and vibration preferences. `BluetoothConnectionService.kt` displays a silent foreground-service notification while a verified RFCOMM session is active and keeps the process at foreground-service priority.
 
 ## Message delivery path
 
@@ -36,11 +36,11 @@
 
 ## Known architectural limitations
 
-- Bluetooth Classic socket ownership and much of the connection lifecycle still reside in `MainActivity.kt`; this should move into a dedicated foreground connection service before promising durable background connectivity.
-- Automatic reconnect currently operates while the app is foregrounded. Android can suspend or terminate a background activity.
+- Bluetooth Classic socket ownership and the reader/writer lifecycle still reside in `MainActivity.kt`. The foreground service keeps the process active but does not own the socket session or independently recover it after Activity/task recreation.
+- Automatic reconnect currently operates while the app is foregrounded. Force-stop and aggressive OEM battery management can still terminate the connection.
 - The optional shared key is manually configured. There is no public-key exchange or key-fingerprint verification.
 - Only one active peer is supported at a time.
 
 ## Next architectural improvement
 
-Extract Bluetooth Classic listener, connect, read/write, reconnect, and socket lifetime into a foreground `BluetoothConnectionService` with a small bound interface for UI state and message events. Keep Radar discovery permission-scoped and foreground-only unless the user explicitly opts into a background visibility mode.
+Move Bluetooth Classic listener, connect, read/write, reconnect, and socket lifetime into `BluetoothConnectionService`, exposing a small bound interface for UI state and message events. The current service is only a process-lifetime foreground wrapper. Keep Radar discovery permission-scoped and foreground-only unless the user explicitly opts into a background visibility mode.
