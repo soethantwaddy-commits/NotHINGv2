@@ -49,7 +49,7 @@ class MainActivity : AppCompatActivity() {
     @Volatile private var connectedPeerNodeId: String? = null
     @Volatile private var currentConversationId: String = ""
     var serverSocket: BluetoothServerSocket? = null
-    var currentScreen = "welcome"
+    @Volatile var currentScreen = "welcome"
     var status: TextView? = null
     var messages: LinearLayout? = null
     var input: EditText? = null
@@ -65,7 +65,7 @@ class MainActivity : AppCompatActivity() {
     private val nearbyDevices = linkedMapOf<String, BluetoothDevice>()
     private val verifiedPeerNames = ConcurrentHashMap<String, String>()
     private val reconnectHandler = Handler(Looper.getMainLooper())
-    private var appResumed = false
+    @Volatile private var appResumed = false
     private var reconnectScheduled = false
     private var reconnectRunnable: Runnable? = null
     private var reconnectAttempts = 0
@@ -1271,49 +1271,50 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    fun onLine(raw: String) = runOnUiThread {
-        val packet = MeshHelper.parse(raw)
-        if (packet == null) {
-            handlePayload(raw, false)
-            return@runOnUiThread
-        }
-
-        val fresh = MeshHelper.fresh(packet[1])
-        if (!fresh) {
+    fun onLine(raw: String) {
+        val packet = MeshHelper.parse(raw) ?: return
+        val messageId = packet[1]
+        if (MeshHelper.hasSeen(messageId)) {
             acknowledgePacket(packet)
-            return@runOnUiThread
+            return
         }
 
         val isForThisNode = packet[4] == "ALL" || packet[4] == localNodeId
-        if (isForThisNode) {
-            when {
-                packet[5].startsWith("ACK|") -> {
-                    MeshOutbox.acknowledge(this, packet[5].removePrefix("ACK|"))
-                    val remaining = MeshOutbox.pending(this).size
-                    status?.text = if (remaining == 0) "All messages delivered" else "Message delivered • $remaining pending"
+        if (!isForThisNode) return
+
+        when {
+            packet[5].startsWith("ACK|") -> {
+                MeshOutbox.acknowledge(this, packet[5].removePrefix("ACK|"))
+                MeshHelper.fresh(messageId)
+                val remaining = MeshOutbox.pending(this).size
+                runOnUiThread {
+                    status?.text = if (remaining == 0) tr("All messages delivered", "မက်ဆေ့ချ်အားလုံး ပို့ပြီးပါပြီ")
+                    else tr("Message delivered • $remaining pending", "မက်ဆေ့ချ် ပို့ပြီးပါပြီ • $remaining ခု စောင့်နေသည်")
                     if (remaining == 0) {
                         outboxRetryRunnable?.let { reconnectHandler.removeCallbacks(it) }
                         outboxRetryRunnable = null
                     } else scheduleOutboxRetry()
                 }
-                packet[5].startsWith("READ|") -> {
-                    status?.text = "Message read by peer"
-                }
-                packet[5].startsWith("MSG|") || packet[5].startsWith("MSG64|") || packet[5].startsWith("IMG|") ||
-                    packet[5].startsWith("ENC1|") -> {
-                    if (handlePayload(packet[5], false)) {
-                        if (prefs.getBoolean("read_receipts_enabled", true)) {
-                            MeshReceipts.recordIncoming(this, packet[1], packet[3])
-                            if (currentScreen == "chat") flushPendingReadReceipts()
-                        }
-                        acknowledgePacket(packet)
-                    }
-                }
-                packet[5].startsWith("FILE_") -> handlePayload(packet[5], false)
-                else -> handlePayload(packet[5], false)
             }
+            packet[5].startsWith("READ|") -> {
+                MeshHelper.fresh(messageId)
+                runOnUiThread {
+                    status?.text = tr("Message read by peer", "တစ်ဖက်အသုံးပြုသူက မက်ဆေ့ချ် ဖတ်ပြီးပါပြီ")
+                }
+            }
+            packet[5].startsWith("MSG|") || packet[5].startsWith("MSG64|") ||
+                packet[5].startsWith("IMG|") || packet[5].startsWith("ENC1|") -> {
+                if (handlePayload(packet[5], false)) {
+                    MeshHelper.fresh(messageId)
+                    if (prefs.getBoolean("read_receipts_enabled", true)) {
+                        MeshReceipts.recordIncoming(this, messageId, packet[3])
+                        if (currentScreen == "chat") flushPendingReadReceipts()
+                    }
+                    acknowledgePacket(packet)
+                }
+            }
+            else -> Unit
         }
-
         // Multi-hop mesh relay is disabled in the Bluetooth-first release.
     }
 
