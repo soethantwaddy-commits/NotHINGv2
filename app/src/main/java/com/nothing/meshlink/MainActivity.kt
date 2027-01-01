@@ -388,10 +388,14 @@ class MainActivity : AppCompatActivity() {
         if (btPeers.none { it.isConnected }) stopBluetoothListener()
     }
 
-    private fun stopRadarScan() {
+    private fun stopRadarScan(clearResults: Boolean = false) {
         nearbyBluetooth.stopAll()
         stopBluetoothListenerIfIdle()
         radarScanning = false
+        if (clearResults) {
+            nearbyDevices.clear()
+            radarUsers?.removeAllViews()
+        }
         radarView?.setState(false, btPeers.any { it.isConnected }, nearbyDevices.size)
         radarStatus?.text = if (nearbyDevices.isEmpty()) tr("Radar paused • No users found", "Radar ရပ်ထားသည် • အသုံးပြုသူ မတွေ့ပါ")
             else tr("${nearbyDevices.size} NotHING user(s) found", "NotHING အသုံးပြုသူ ${nearbyDevices.size} ဦး တွေ့ရှိသည်")
@@ -626,7 +630,7 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener {
                     if (!active) {
                         sound.click()
-                        if (currentScreen == "home" && radarScanning) stopRadarScan()
+                        if (currentScreen == "home" && radarScanning) stopRadarScan(clearResults = true)
                         when (key) {
                             "home" -> showDashboard()
                             "chats" -> showChat()
