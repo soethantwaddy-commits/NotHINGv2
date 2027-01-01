@@ -369,12 +369,20 @@ class MainActivity : AppCompatActivity() {
             reconnectRunnable = null
             reconnectScheduled = false
             reconnectAttempts = 0
-            if (device.bondState == BluetoothDevice.BOND_BONDED) connectDev(device)
-            else {
-                pendingBondAddress = device.address
-                val started = device.createBond()
-                if (!started) pendingBondAddress = null
-                radarStatus?.text = if (started) tr("Confirm Bluetooth pairing…", "Bluetooth Pairing ကို အတည်ပြုပါ…") else tr("Could not start pairing", "Pairing မစတင်နိုင်ပါ")
+            when (device.bondState) {
+                BluetoothDevice.BOND_BONDED -> connectDev(device)
+                BluetoothDevice.BOND_BONDING -> {
+                    pendingBondAddress = device.address
+                    radarStatus?.text = tr("Bluetooth pairing in progress…", "Bluetooth Pairing လုပ်နေသည်…")
+                }
+                else -> {
+                    pendingBondAddress = device.address
+                    val started = device.createBond()
+                    if (!started && device.bondState != BluetoothDevice.BOND_BONDING) pendingBondAddress = null
+                    radarStatus?.text = if (started || device.bondState == BluetoothDevice.BOND_BONDING)
+                        tr("Confirm Bluetooth pairing…", "Bluetooth Pairing ကို အတည်ပြုပါ…")
+                    else tr("Could not start pairing", "Pairing မစတင်နိုင်ပါ")
+                }
             }
         } catch (_: SecurityException) {
             requestNearbyPermissions()
