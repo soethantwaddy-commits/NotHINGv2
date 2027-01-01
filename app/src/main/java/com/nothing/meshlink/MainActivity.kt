@@ -232,7 +232,13 @@ class MainActivity : AppCompatActivity() {
         v.animate().alpha(1f).translationY(0f).setDuration(240L).start()
         hideSys()
     }
-    fun setLang(l: String) { prefs.edit().putString("app_lang", l).apply(); AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(l)); recreate() }
+    private fun tr(english: String, myanmar: String): String =
+        if (prefs.getString("app_lang", "en-GB") == "my") myanmar else english
+
+    fun setLang(l: String) {
+        prefs.edit().putString("app_lang", l).apply()
+        showSettings()
+    }
     fun checkPerms(includeWifi: Boolean = false) {
         val permissions = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= 31) {
@@ -468,6 +474,7 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener {
                     if (!active) {
                         sound.click()
+                        if (currentScreen == "home" && radarScanning) stopRadarScan()
                         when (key) {
                             "home" -> showDashboard()
                             "chats" -> showChat()
