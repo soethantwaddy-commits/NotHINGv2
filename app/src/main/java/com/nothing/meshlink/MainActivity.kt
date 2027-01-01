@@ -352,12 +352,15 @@ class MainActivity : AppCompatActivity() {
         renderNearbyUsers()
         radarScanning = true
         radarView?.setState(true, false, 0)
-        radarStatus?.text = tr("Searching for NotHING users…", "NotHING အသုံးပြုသူများကို ရှာဖွေနေသည်…")
-        prefs.getString("last_peer_address", null)?.let { scheduleReconnect(it) }
-        if (Build.VERSION.SDK_INT < 31 ||
-            checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED) {
-            nearbyBluetooth.startAdvertising()
+        val canAdvertise = Build.VERSION.SDK_INT < 31 ||
+            checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED
+        radarStatus?.text = if (canAdvertise) {
+            tr("Searching for NotHING users…", "NotHING အသုံးပြုသူများကို ရှာဖွေနေသည်…")
+        } else {
+            tr("Searching • This phone is not discoverable", "ရှာဖွေနေသည် • ဤဖုန်းကို အခြားသူများ မတွေ့နိုင်ပါ")
         }
+        prefs.getString("last_peer_address", null)?.let { scheduleReconnect(it) }
+        if (canAdvertise) nearbyBluetooth.startAdvertising()
         nearbyBluetooth.startScan()
         if (serverSocket == null) startListen()
     }
