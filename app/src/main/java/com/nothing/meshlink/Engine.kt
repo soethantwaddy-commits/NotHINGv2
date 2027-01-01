@@ -139,48 +139,68 @@ object LocalVault {
     }
 }
 
-object ChatStorage {
-    private const val LEGACY_KEY = "chat_history_v2"
+private object MessageDatabase {
     private const val DB_NAME = "nothing_messages.db"
     private const val DB_VERSION = 1
-    private const val TABLE = "messages"
 
     private class Helper(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL(
-                "CREATE TABLE $TABLE (" +
+                "CREATE TABLE messages (" +
                     "id INTEGER PRIMARY KEY AUTOINCREMENT," +
                     "direction INTEGER NOT NULL," +
                     "body TEXT NOT NULL," +
                     "created_at INTEGER NOT NULL)"
             )
-            db.execSQL("CREATE INDEX idx_messages_created ON $TABLE(created_at, id)")
+            db.execSQL("CREATE INDEX idx_messages_created ON messages(created_at, id)")
+            db.execSQL(
+                "CREATE TABLE pending_packets (" +
+                    "message_id TEXT PRIMARY KEY," +
+                    "packet TEXT NOT NULL," +
+                    "created_at INTEGER NOT NULL)"
+            )
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-            // Keep existing messages; schema migrations are added by version.
+            // Future schema changes must preserve both local message history and the outbox.
         }
     }
 
+    @Volatile private var instance: Helper? = null
+
+    fun writable(context: Context): SQLiteDatabase = synchronized(this) {
+        (instance ?: Helper(context.applicationContext).also { instance = it }).writableDatabase
+    }
+
+    fun readable(context: Context): SQLiteDatabase = synchronized(this) {
+        (instance ?: Helper(context.applicationContext).also { instance = it }).readableDatabase
+    }
+}
+
+object ChatStorage {
+    private const val LEGACY_KEY = "chat_history_v2"
+
     @Synchronized
     fun save(ctx: Context, list: List<Pair<Boolean, String>>) {
-        val db = Helper(ctx.applicationContext).writableDatabase
+        val encryptedRows = list.map { (fromMe, text) ->
+            val encrypted = LocalVault.encrypt(text) ?: return
+            Triple(fromMe, encrypted, System.currentTimeMillis())
+        }
+        val db = MessageDatabase.writable(ctx)
         db.beginTransaction()
         try {
-            db.delete(TABLE, null, null)
-            val now = System.currentTimeMillis()
-            list.forEachIndexed { index, (fromMe, text) ->
-                val encryptedBody = LocalVault.encrypt(text) ?: return@forEachIndexed
+            db.delete("messages", null, null)
+            encryptedRows.forEachIndexed { index, (fromMe, encrypted, timestamp) ->
                 val values = ContentValues().apply {
                     put("direction", if (fromMe) 1 else 0)
-                    put("body", encryptedBody)
-                    put("created_at", now + index)
+                    put("body", encrypted)
+                    put("created_at", timestamp + index)
                 }
-                db.insertOrThrow(TABLE, null, values)
+                db.insertOrThrow("messages", null, values)
             }
             db.setTransactionSuccessful()
         } catch (_: Exception) {
-            // Keep the previous committed history if a write fails.
+            // Transaction rollback preserves the previously saved conversation.
         } finally {
             db.endTransaction()
         }
@@ -189,8 +209,8 @@ object ChatStorage {
     @Synchronized
     fun load(ctx: Context): MutableList<Pair<Boolean, String>> {
         val out = mutableListOf<Pair<Boolean, String>>()
-        val db = Helper(ctx.applicationContext).readableDatabase
-        db.query(TABLE, arrayOf("direction", "body"), null, null, null, null, "created_at ASC, id ASC")
+        val db = MessageDatabase.readable(ctx)
+        db.query("messages", arrayOf("direction", "body"), null, null, null, null, "created_at ASC, id ASC")
             .use { cursor ->
                 while (cursor.moveToNext()) {
                     val decoded = LocalVault.decrypt(cursor.getString(1)) ?: continue
@@ -199,14 +219,14 @@ object ChatStorage {
             }
         if (out.isNotEmpty()) return out
 
-        // One-time migration from the previous encrypted SharedPreferences history.
+        // Migrate the previous encrypted SharedPreferences history exactly once.
         val prefs = ctx.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
         val legacy = prefs.getString(LEGACY_KEY, null) ?: return out
         try {
             val decoded = LocalVault.decrypt(legacy) ?: return out
-            val arr = JSONArray(decoded)
-            for (i in 0 until arr.length()) {
-                val item = arr.getJSONObject(i)
+            val array = JSONArray(decoded)
+            for (index in 0 until array.length()) {
+                val item = array.getJSONObject(index)
                 out.add(Pair(item.optBoolean("m"), item.optString("t")))
             }
             if (out.isNotEmpty()) {
@@ -221,7 +241,7 @@ object ChatStorage {
 
     @Synchronized
     fun clear(ctx: Context) {
-        Helper(ctx.applicationContext).writableDatabase.delete(TABLE, null, null)
+        MessageDatabase.writable(ctx).delete("messages", null, null)
         ctx.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE).edit()
             .remove(LEGACY_KEY).apply()
     }
@@ -240,46 +260,58 @@ object MessagePayload {
 }
 
 object MeshOutbox {
-    private const val PREFS = "nothing_prefs"
-    private const val KEY = "mesh_pending_packets"
-    private const val LIMIT = 100
+    private const val LEGACY_KEY = "mesh_pending_packets"
 
     @Synchronized
     fun enqueue(ctx: Context, packet: String) {
-        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val list = read(LocalVault.decrypt(prefs.getString(KEY, null)))
-        val id = MeshHelper.parse(packet)?.get(1) ?: return
-        if (list.none { MeshHelper.parse(it)?.get(1) == id }) list.add(packet)
-        while (list.size > LIMIT) list.removeAt(0)
-        val encrypted = LocalVault.encrypt(JSONArray(list).toString()) ?: return
-        prefs.edit().putString(KEY, encrypted).apply()
+        val messageId = MeshHelper.parse(packet)?.get(1) ?: return
+        val encrypted = LocalVault.encrypt(packet) ?: return
+        val values = ContentValues().apply {
+            put("message_id", messageId)
+            put("packet", encrypted)
+            put("created_at", System.currentTimeMillis())
+        }
+        MessageDatabase.writable(ctx).insertWithOnConflict(
+            "pending_packets", null, values, SQLiteDatabase.CONFLICT_IGNORE
+        )
     }
 
     @Synchronized
     fun acknowledge(ctx: Context, messageId: String) {
-        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val list = read(LocalVault.decrypt(prefs.getString(KEY, null)))
-        list.removeAll { MeshHelper.parse(it)?.get(1) == messageId }
-        LocalVault.encrypt(JSONArray(list).toString())?.let { encrypted -> prefs.edit().putString(KEY, encrypted).apply() }
+        MessageDatabase.writable(ctx).delete(
+            "pending_packets", "message_id = ?", arrayOf(messageId)
+        )
     }
 
     @Synchronized
     fun pending(ctx: Context): List<String> {
-        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return read(LocalVault.decrypt(prefs.getString(KEY, null)))
+        migrateLegacyQueue(ctx)
+        val result = mutableListOf<String>()
+        MessageDatabase.readable(ctx)
+            .query("pending_packets", arrayOf("packet"), null, null, null, null, "created_at ASC")
+            .use { cursor ->
+                while (cursor.moveToNext()) {
+                    val packet = LocalVault.decrypt(cursor.getString(0)) ?: continue
+                    if (MeshHelper.parse(packet) != null) result.add(packet)
+                }
+            }
+        return result
     }
 
-    private fun read(raw: String?): MutableList<String> {
-        val result = mutableListOf<String>()
-        if (raw.isNullOrBlank()) return result
-        return try {
-            val array = JSONArray(raw)
+    private fun migrateLegacyQueue(ctx: Context) {
+        val prefs = ctx.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
+        val legacy = prefs.getString(LEGACY_KEY, null) ?: return
+        val decoded = LocalVault.decrypt(legacy) ?: return
+        try {
+            val array = JSONArray(decoded)
             for (index in 0 until array.length()) {
                 val packet = array.optString(index)
-                if (MeshHelper.parse(packet) != null) result.add(packet)
+                enqueue(ctx, packet)
             }
-            result
-        } catch (_: Exception) { result }
+            prefs.edit().remove(LEGACY_KEY).apply()
+        } catch (_: Exception) {
+            // Preserve the legacy value if migration cannot be completed.
+        }
     }
 }
 
