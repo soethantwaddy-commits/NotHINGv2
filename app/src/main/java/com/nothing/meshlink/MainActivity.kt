@@ -433,7 +433,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(this@MainActivity, 5), 0, dp(this@MainActivity, 2))
         })
         radarStatus = text(this,
-            if (btPeers.any { it.isConnected }) "Connected • \${connectedNearbyName ?: "NotHING user"}"
+            if (btPeers.any { it.isConnected }) "Connected • ${connectedNearbyName ?: "NotHING user"}"
             else "Ready to discover nearby NotHING users", 12f, ThemeHelper.gray)
         screen.addView(radarStatus)
         radarView = RadarView(this).apply {
@@ -499,7 +499,7 @@ class MainActivity : AppCompatActivity() {
         radarScanning = false
         radarView?.setState(false, btPeers.any { it.isConnected }, nearbyDevices.size)
         radarStatus?.text = if (nearbyDevices.isEmpty()) "Radar paused • No users found"
-            else "\${nearbyDevices.size} NotHING user(s) found"
+            else "${nearbyDevices.size} NotHING user(s) found"
     }
 
     private fun renderNearbyUsers() {
