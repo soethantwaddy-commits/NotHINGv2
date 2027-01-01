@@ -260,6 +260,7 @@ class MainActivity : AppCompatActivity() {
             "settings_notifications" -> showNotificationSettings()
             "settings_chat" -> showChatSettings()
             "settings_account" -> showAccountSettings()
+            "about" -> showAbout()
             "welcome" -> showWelcome()
             else -> showDashboard()
         }
@@ -1517,6 +1518,7 @@ class MainActivity : AppCompatActivity() {
         content.addView(btn(this, tr("Notifications", "အသိပေးချက်များ")) { showNotificationSettings() }, params(this, 44))
         content.addView(btn(this, tr("Chat Settings", "Chat ဆက်တင်များ")) { showChatSettings() }, params(this, 44))
         content.addView(btn(this, tr("Account & Privacy", "အကောင့်နှင့် ကိုယ်ရေးလုံခြုံမှု")) { showAccountSettings() }, params(this, 44))
+        content.addView(btn(this, tr("About NotHING", "NotHING အကြောင်း")) { showAbout() }, params(this, 44))
         content.addView(btn(this, "Sound: ${if (sound.enabled) "ON" else "OFF"}") {
             sound.enabled = !sound.enabled
             prefs.edit().putBoolean("sound_enabled", sound.enabled).apply()
@@ -1563,19 +1565,30 @@ class MainActivity : AppCompatActivity() {
     }
     fun showAbout() {
         currentScreen = "about"
-        val r = root(this)
-        r.addView(text(this, "About", 24f, ThemeHelper.mint).apply {
-            typeface = Typeface.DEFAULT_BOLD
+        val screen = root(this)
+        screen.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.app_icon)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "NotHING"
+        }
+        screen.addView(logo, LinearLayout.LayoutParams(dp(this, 88), dp(this, 88)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
         })
-        r.addView(text(this,
-            getString(R.string.about_desc) + "\n\nVersion " +
-                packageManager.getPackageInfo(packageName, 0).versionName,
-            15f, ThemeHelper.gray))
-        r.addView(text(this, "NotHING × SoE tHant WADDY", 19f, ThemeHelper.mint).apply {
+        screen.addView(text(this, "NotHING × SoE tHant WADDY", 18f, ThemeHelper.textPrimary).apply {
+            gravity = Gravity.CENTER
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, dp(this@MainActivity, 24), 0, dp(this@MainActivity, 24))
+            setPadding(0, dp(this@MainActivity, 16), 0, dp(this@MainActivity, 20))
         })
-        r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 46))
-        setScreen(r)
-    }
-}
+        screen.addView(text(this, tr("Developer", "ဖန်တီးသူ"), 11f, ThemeHelper.gray).apply {
+            gravity = Gravity.CENTER
+        })
+        screen.addView(text(this, "SoE tHant WADDY", 15f, ThemeHelper.textPrimary).apply {
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(this@MainActivity, 4), 0, dp(this@MainActivity, 24))
+        })
+        screen.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
+        addBottomNavigation(screen, "settings")
+        setScreen(screen)
+    }}
