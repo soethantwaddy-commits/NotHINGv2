@@ -60,7 +60,7 @@ class MainActivity : AppCompatActivity() {
     var radarList: LinearLayout? = null
     private var radarView: RadarView? = null
     private var radarUsers: LinearLayout? = null
-    private var radarScanning = false
+    @Volatile private var radarScanning = false
     private var connectedNearbyName: String? = null
     private val nearbyDevices = linkedMapOf<String, BluetoothDevice>()
     private val verifiedPeerNames = ConcurrentHashMap<String, String>()
@@ -1092,6 +1092,11 @@ class MainActivity : AppCompatActivity() {
                     history.addAll(peerHistory)
                     if (currentScreen == "chat") showChat()
                 }
+                radarScanning = false
+                nearbyBluetooth.stopAll()
+                nearbyDevices.clear()
+                radarUsers?.removeAllViews()
+                radarView?.setState(false, true, 0)
                 connectedNearbyName = identity.displayName
                 startBluetoothForegroundService(identity.displayName)
                 radarStatus?.text = tr("Connected • ${identity.displayName}", "ချိတ်ဆက်ထားသည် • ${identity.displayName}")
