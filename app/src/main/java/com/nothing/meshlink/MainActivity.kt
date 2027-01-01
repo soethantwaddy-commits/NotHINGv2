@@ -138,6 +138,7 @@ class MainActivity : AppCompatActivity() {
         radar.stop(adapter)
         if (hasNearbyPermissions()) nearbyBluetooth.stopAll()
         radarScanning = false
+        radarView?.setState(false, btPeers.any { it.isConnected }, nearbyDevices.size)
         super.onPause()
     }
 
@@ -623,7 +624,14 @@ class MainActivity : AppCompatActivity() {
                 val socket = listener.accept()
                 btSocket = socket
                 btPeers.add(socket)
-                runOnUiThread { status?.text = "Bluetooth peers connected: ${btPeers.size}" }
+                runOnUiThread {
+                    connectedNearbyName = "NotHING User"
+                    radarScanning = false
+                    nearbyBluetooth.stopScan()
+                    radarView?.setState(false, true, 1)
+                    radarStatus?.text = "Connected • NotHING User"
+                    status?.text = "Bluetooth peers connected: ${btPeers.size}"
+                }
                 flushOutbox()
                 readBt(socket)
             }
