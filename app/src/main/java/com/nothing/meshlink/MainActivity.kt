@@ -208,8 +208,10 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         appResumed = true
-        if (btPeers.any { it.isConnected }) flushOutbox()
-        else prefs.getString("last_peer_address", null)?.let { scheduleReconnect(it) }
+        if (btPeers.any { it.isConnected }) {
+            flushOutbox()
+            startBluetoothForegroundService(connectedNearbyName ?: "NotHING user")
+        } else prefs.getString("last_peer_address", null)?.let { scheduleReconnect(it) }
     }
 
     override fun onPause() {
@@ -910,6 +912,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startBluetoothForegroundService(peerName: String) {
+        if (!prefs.getBoolean("background_connection_enabled", false)) return
         val serviceIntent = Intent(this, BluetoothConnectionService::class.java).apply {
             action = BluetoothConnectionService.ACTION_START
             putExtra(BluetoothConnectionService.EXTRA_PEER_NAME, peerName)
@@ -1379,6 +1382,13 @@ class MainActivity : AppCompatActivity() {
                 if (key == "draft_autosave" && !checked) {
                     prefs.edit().remove("chat_draft").apply()
                 }
+                if (key == "background_connection_enabled") {
+                    if (checked && btPeers.any { it.isConnected }) {
+                        startBluetoothForegroundService(connectedNearbyName ?: "NotHING user")
+                    } else if (!checked) {
+                        stopBluetoothForegroundService()
+                    }
+                }
                 if (key == "notifications_enabled" && checked) {
                     notificationHelper.prepareForUserOptIn()
                     if (Build.VERSION.SDK_INT >= 33 &&
@@ -1428,7 +1438,9 @@ class MainActivity : AppCompatActivity() {
             addSettingsSwitch(content, "Send with Enter", "send_on_enter", false, "Enter နှိပ်လျှင် ပို့ရန်")
             addSettingsSwitch(content, "Save unfinished drafts", "draft_autosave", true, "မပြီးသေးသောစာကို အလိုအလျောက်သိမ်းရန်")
             addSettingsSwitch(content, "Read receipts", "read_receipts_enabled", true, "ဖတ်ပြီးကြောင်း ပြရန်")
-            content.addView(text(this, "This release keeps conversations text-only. Media, voice and mesh features are not part of the Bluetooth-first chat.", 11f, ThemeHelper.gray))
+            addSettingsSwitch(content, "Keep Bluetooth active in background", "background_connection_enabled", false, "Background တွင် Bluetooth ဆက်ထားရန်")
+            content.addView(text(this, tr("Uses a persistent silent system notification while connected.", "ချိတ်ဆက်ထားစဉ် အသံမပါသော System Notification ကို ပြသထားမည်။"), 11f, ThemeHelper.gray))
+            content.addView(text(this, tr("This release keeps conversations text-only. Media, voice and mesh features are not part of the Bluetooth-first chat.", "ယခုဗားရှင်းတွင် စာသား Chat သာ ပါဝင်သည်။ Media၊ Voice နှင့် Mesh မပါဝင်သေးပါ။"), 11f, ThemeHelper.gray))
         }
     }
 
