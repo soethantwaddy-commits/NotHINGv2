@@ -978,6 +978,11 @@ class MainActivity : AppCompatActivity() {
     private fun scheduleReconnect(address: String) {
         if (address.isBlank() || !appResumed || !hasNearbyPermissions() ||
             btPeers.any { it.isConnected } || reconnectScheduled) return
+        if (adapter?.isEnabled != true) {
+            val message = tr("Turn on Bluetooth to reconnect", "ပြန်ချိတ်ဆက်ရန် Bluetooth ဖွင့်ပါ")
+            if (currentScreen == "home") radarStatus?.text = message else status?.text = message
+            return
+        }
         if (reconnectAttempts >= 8) {
             runOnUiThread {
                 val message = tr(
