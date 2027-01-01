@@ -9,9 +9,6 @@ import android.content.Intent
 import android.os.Build
 
 class NotificationHelper(private val context: Context) {
-    companion object {
-    }
-
     private val preferences = context.getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
     private val isMyanmar: Boolean get() = preferences.getString("app_lang", "en-GB") == "my"
     private val channelId: String
@@ -58,12 +55,14 @@ class NotificationHelper(private val context: Context) {
         )
     }
 
-    private fun show(title: String, body: String, notificationId: Int) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
-            android.content.pm.PackageManager.PERMISSION_GRANTED) return
+    fun prepareForUserOptIn() {
+        ensureChannel()
+    }
+
+    private fun ensureChannel() {
+        if (Build.VERSION.SDK_INT < 26) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(channelId) == null) {
+        if (manager.getNotificationChannel(channelId) == null) {
             val vibration = preferences.getBoolean("notification_vibration", true)
             val channel = NotificationChannel(
                 channelId,
@@ -77,6 +76,13 @@ class NotificationHelper(private val context: Context) {
             }
             manager.createNotificationChannel(channel)
         }
+    }
+
+    private fun show(title: String, body: String, notificationId: Int) {
+        ensureChannel()
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED) return
 
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP

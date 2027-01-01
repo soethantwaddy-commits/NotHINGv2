@@ -1348,9 +1348,12 @@ class MainActivity : AppCompatActivity() {
                 if (key == "draft_autosave" && !checked) {
                     prefs.edit().remove("chat_draft").apply()
                 }
-                if (key == "notifications_enabled" && checked && Build.VERSION.SDK_INT >= 33 &&
-                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 103)
+                if (key == "notifications_enabled" && checked) {
+                    notificationHelper.prepareForUserOptIn()
+                    if (Build.VERSION.SDK_INT >= 33 &&
+                        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 103)
+                    }
                 }
             }
         }
