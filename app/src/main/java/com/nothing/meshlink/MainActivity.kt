@@ -59,6 +59,7 @@ class MainActivity : AppCompatActivity() {
     var radarList: LinearLayout? = null
     private var radarView: RadarView? = null
     private var radarUsers: LinearLayout? = null
+    private var radarUserScroll: ScrollView? = null
     @Volatile private var radarScanning = false
     private var connectedNearbyName: String? = null
     private val nearbyDevices = linkedMapOf<String, BluetoothDevice>()
@@ -71,7 +72,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingBondAddress: String? = null
     private var bondReceiver: BroadcastReceiver? = null
     private var outboxRetryRunnable: Runnable? = null
-    private val nearbyBluetooth by lazy {
+    private val nearbyBluetooth: NearbyBluetooth by lazy {
         NearbyBluetooth(this, { device, _ ->
             runOnUiThread {
                 if (currentScreen == "home") {
@@ -322,6 +323,15 @@ class MainActivity : AppCompatActivity() {
                     )
             }
         } catch (_: Exception) {}
+    }
+
+    private fun exitDialog(): Unit {
+        AlertDialog.Builder(this)
+            .setTitle(tr("Exit NotHING MeshLink?", "NotHING MeshLink မှ ထွက်မလား?"))
+            .setMessage(tr("Your saved conversations will remain on this device.", "သိမ်းထားသော စကားပြောမှတ်တမ်းများကို ဤဖုန်းတွင် ဆက်လက်သိမ်းထားမည်။"))
+            .setNegativeButton(tr("Cancel", "မလုပ်တော့ပါ"), null)
+            .setPositiveButton(tr("Exit", "ထွက်မည်")) { _, _ -> finish() }
+            .show()
     }
 
     fun setScreen(v: View) {
@@ -1020,7 +1030,8 @@ class MainActivity : AppCompatActivity() {
         if (currentScreen == "home") radarStatus?.text = message else status?.text = message
     }
 
-    fun startListen() = thread(name = "mesh-bt-listener") {
+    fun startListen(): Unit {
+        thread(name = "mesh-bt-listener") {
         try {
             val previousServer = serverSocket
             serverSocket = null
@@ -1058,6 +1069,7 @@ class MainActivity : AppCompatActivity() {
                 if (currentScreen == "chat") status?.text = "Bluetooth listener stopped: ${e.message ?: "closed"}"
             }
         }
+    }
     }
 
     fun connectDev(device: BluetoothDevice) = thread(name = "mesh-bt-connect") {
