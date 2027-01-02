@@ -78,6 +78,8 @@ class MainActivity : AppCompatActivity() {
     private var pendingBondAddress: String? = null
     private var pendingAudioPairAddress: String? = null
     private val connectedAudioReceiverAddresses = ConcurrentHashMap.newKeySet<String>()
+    private val receiverBatteryLevels = ConcurrentHashMap<String, Int>()
+    private val batteryReadStarted = ConcurrentHashMap.newKeySet<String>()
     private var bondReceiver: BroadcastReceiver? = null
     private var outboxRetryRunnable: Runnable? = null
     private val nearbyBluetooth: NearbyBluetooth by lazy {
@@ -588,10 +590,8 @@ class MainActivity : AppCompatActivity() {
             })
             val audioReceiver = !nearby.isMeshLink && isAudioReceiver(device)
             if (audioReceiver) {
-                val battery = if (Build.VERSION.SDK_INT >= 33) {
-                    try { device.getBatteryLevel().takeIf { it >= 0 }?.let { "${it}%" } }
-                    catch (_: SecurityException) { null }
-                } else null
+                val address = try { device.address } catch (_: SecurityException) { "" }
+                val battery = receiverBatteryLevels[address]?.let { "${it}%" }
                 val audioManager = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
                 val maxVolume = audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                 val volume = audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) * 100 / maxVolume
@@ -644,14 +644,65 @@ class MainActivity : AppCompatActivity() {
                     val connected = try { proxy.getConnectionState(device) == BluetoothProfile.STATE_CONNECTED }
                         catch (_: SecurityException) { false }
                     adapter?.closeProfileProxy(profile, proxy)
-                    if (connected) connectedAudioReceiverAddresses.add(device.address)
-                    else connectedAudioReceiverAddresses.remove(device.address)
+                    if (connected) {
+                        connectedAudioReceiverAddresses.add(device.address)
+                        readReceiverBattery(device)
+                    } else connectedAudioReceiverAddresses.remove(device.address)
                     if (currentScreen == "home") renderNearbyUsers()
                 }
                 override fun onServiceDisconnected(profile: Int) = Unit
             }
             adapter?.getProfileProxy(this, listener, BluetoothProfile.A2DP)
         } catch (_: Exception) {}
+    }
+
+    private fun readReceiverBattery(device: BluetoothDevice) {
+        val address = try { device.address } catch (_: SecurityException) { return }
+        if (!batteryReadStarted.add(address)) return
+        try {
+            val callback = object : BluetoothGattCallback() {
+                private fun finish(gatt: BluetoothGatt) {
+                    try { gatt.disconnect() } catch (_: Exception) {}
+                    try { gatt.close() } catch (_: Exception) {}
+                    batteryReadStarted.remove(address)
+                }
+                private fun handleBattery(gatt: BluetoothGatt, value: ByteArray, status: Int) {
+                    if (status == BluetoothGatt.GATT_SUCCESS && value.isNotEmpty()) {
+                        receiverBatteryLevels[address] = value[0].toInt() and 0xff
+                        runOnUiThread { if (currentScreen == "home") renderNearbyUsers() }
+                    }
+                    finish(gatt)
+                }
+                override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+                    if (status == BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED) {
+                        try { gatt.discoverServices() } catch (_: SecurityException) { finish(gatt) }
+                    } else finish(gatt)
+                }
+                override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+                    val service = gatt.getService(UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb"))
+                    val battery = service?.getCharacteristic(UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb"))
+                    if (status != BluetoothGatt.GATT_SUCCESS || battery == null || !gatt.readCharacteristic(battery)) finish(gatt)
+                }
+                @Deprecated("Deprecated in API 33")
+                override fun onCharacteristicRead(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
+                    if (characteristic.uuid == UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb")) {
+                        handleBattery(gatt, characteristic.value ?: byteArrayOf(), status)
+                    }
+                }
+                override fun onCharacteristicRead(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic,
+                    value: ByteArray, status: Int) {
+                    if (characteristic.uuid == UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb")) {
+                        handleBattery(gatt, value, status)
+                    }
+                }
+            }
+            val gatt = device.connectGatt(this, false, callback, BluetoothDevice.TRANSPORT_LE)
+            if (gatt == null) batteryReadStarted.remove(address)
+        } catch (_: SecurityException) {
+            batteryReadStarted.remove(address)
+        } catch (_: Exception) {
+            batteryReadStarted.remove(address)
+        }
     }
 
     private fun openAudioReceiverSettings(device: BluetoothDevice) {
@@ -664,6 +715,7 @@ class MainActivity : AppCompatActivity() {
                     adapter?.closeProfileProxy(profile, proxy)
                     if (connected) {
                         connectedAudioReceiverAddresses.add(device.address)
+                        readReceiverBattery(device)
                         radarStatus?.text = tr("Audio receiver connected", "Audio Receiver ချိတ်ဆက်ပြီးပါပြီ")
                         renderNearbyUsers()
                     } else {
