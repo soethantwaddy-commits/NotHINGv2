@@ -106,8 +106,11 @@ class NearbyBluetooth(
             val settings = ScanSettings.Builder()
                 .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
                 .build()
-            scanner?.startScan(null, settings, scanCallback)
-                ?: run { onStatus("BLE scanning unavailable"); return }
+            try {
+                scanner?.startScan(null, settings, scanCallback)
+            } catch (_: Exception) {
+                scanner = null
+            }
 
             if (!receiverRegistered) {
                 val filter = IntentFilter(BluetoothDevice.ACTION_FOUND)
@@ -120,7 +123,12 @@ class NearbyBluetooth(
                 receiverRegistered = true
             }
             a.cancelDiscovery()
-            a.startDiscovery()
+            val classicStarted = a.startDiscovery()
+            if (scanner == null && !classicStarted) {
+                onStatus("Could not start radar scan")
+                stopScan()
+                return
+            }
             onStatus("Searching nearby Bluetooth devices…")
         } catch (e: SecurityException) {
             onStatus("Bluetooth permission required")
