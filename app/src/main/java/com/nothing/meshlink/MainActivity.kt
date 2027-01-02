@@ -1197,6 +1197,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun showInternetChat(peerUid: String, peerName: String) {
+        prefs.edit().putString("last_internet_peer_uid", peerUid)
+            .putString("last_internet_peer_name", peerName).apply()
         if (!com.nothing.meshlink.data.remote.FirebaseRuntime.isConfigured(this) ||
             com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null) {
             showInternetAccount()
@@ -1592,7 +1594,26 @@ class MainActivity : AppCompatActivity() {
         setScreen(screen)
     }
 
+    private fun hasValidatedInternet(): Boolean {
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager ?: return false
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
     fun showChat() {
+        if (hasValidatedInternet() &&
+            com.nothing.meshlink.data.remote.FirebaseRuntime.isConfigured(this) &&
+            com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null) {
+            val peerUid = prefs.getString("last_internet_peer_uid", null)
+            if (!peerUid.isNullOrBlank()) {
+                showInternetChat(peerUid, prefs.getString("last_internet_peer_name", "MeshLink user") ?: "MeshLink user")
+            } else {
+                showContacts()
+            }
+            return
+        }
         currentScreen = "chat"
         val screen = root(this)
         val peerName = connectedNearbyName
