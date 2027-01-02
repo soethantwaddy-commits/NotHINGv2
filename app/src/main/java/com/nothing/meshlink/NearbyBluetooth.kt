@@ -22,7 +22,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 class NearbyBluetooth(
-    context: Context,
+    private val context: Context,
     private val onFound: (BluetoothDevice, Int, Boolean) -> Unit,
     private val onStatus: (String) -> Unit
 ) {
