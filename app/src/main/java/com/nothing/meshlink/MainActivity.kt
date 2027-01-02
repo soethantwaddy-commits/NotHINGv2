@@ -1109,7 +1109,7 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
             setPadding(0, dp(this@MainActivity, 19), 0, dp(this@MainActivity, 7))
         })
-        val recentName = connectedNearbyName ?: prefs.getString("last_peer_display_name", null)
+        val recentName = prefs.getString("last_internet_peer_name", null) ?: connectedNearbyName ?: prefs.getString("last_peer_display_name", null)
         val recent = btn(this, recentName ?: tr("No conversations yet • Start chatting", "စကားပြောမှတ်တမ်းမရှိသေးပါ • စတင်စကားပြောပါ")) {
             showChat()
         }
