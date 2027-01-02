@@ -267,6 +267,9 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         } else {
+            nearbyDevices.values.filter { !it.isMeshLink && isAudioReceiver(it.device) &&
+                try { it.device.bondState == BluetoothDevice.BOND_BONDED } catch (_: SecurityException) { false }
+            }.forEach { refreshAudioReceiverConnection(it.device) }
             if (currentScreen == "home") {
                 radarStatus?.text = tr(
                     "Ready to discover nearby NotHING users",
@@ -286,7 +289,7 @@ class MainActivity : AppCompatActivity() {
         radar.stop(adapter)
         nearbyBluetooth.stopAll()
         radarScanning = false
-        if (btPeers.none { it.isConnected }) {
+        if (btPeers.none { it.isConnected } && nearbyDevices.values.none { !it.isMeshLink && isAudioReceiver(it.device) }) {
             nearbyDevices.clear()
             renderNearbyUsers()
         }
@@ -631,6 +634,24 @@ class MainActivity : AppCompatActivity() {
                 tr("Confirm pairing in the Android Bluetooth prompt…", "Android Bluetooth Pairing တောင်းဆိုမှုကို အတည်ပြုပါ…")
             else { pendingAudioPairAddress = null; tr("Could not start receiver pairing", "Receiver Pairing မစတင်နိုင်ပါ") }
         } catch (_: SecurityException) { requestNearbyPermissions() }
+    }
+
+    private fun refreshAudioReceiverConnection(device: BluetoothDevice) {
+        try {
+            val listener = object : BluetoothProfile.ServiceListener {
+                override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
+                    if (profile != BluetoothProfile.A2DP) return
+                    val connected = try { proxy.getConnectionState(device) == BluetoothProfile.STATE_CONNECTED }
+                        catch (_: SecurityException) { false }
+                    adapter?.closeProfileProxy(profile, proxy)
+                    if (connected) connectedAudioReceiverAddresses.add(device.address)
+                    else connectedAudioReceiverAddresses.remove(device.address)
+                    if (currentScreen == "home") renderNearbyUsers()
+                }
+                override fun onServiceDisconnected(profile: Int) = Unit
+            }
+            adapter?.getProfileProxy(this, listener, BluetoothProfile.A2DP)
+        } catch (_: Exception) {}
     }
 
     private fun openAudioReceiverSettings(device: BluetoothDevice) {
