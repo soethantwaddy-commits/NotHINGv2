@@ -77,6 +77,7 @@ class MainActivity : AppCompatActivity() {
     private var reconnectAttempts = 0
     private var pendingBondAddress: String? = null
     private var pendingAudioPairAddress: String? = null
+    private val connectedAudioReceiverAddresses = ConcurrentHashMap.newKeySet<String>()
     private var bondReceiver: BroadcastReceiver? = null
     private var outboxRetryRunnable: Runnable? = null
     private val nearbyBluetooth: NearbyBluetooth by lazy {
@@ -179,6 +180,7 @@ class MainActivity : AppCompatActivity() {
             override fun handleOnBackPressed() {
                 when (currentScreen) {
                     "home", "menu", "welcome" -> exitDialog()
+                    "permission_setup" -> showPermissionSetup()
                     "policies" -> showWelcome()
                     "settings_notifications", "settings_chat", "settings_account", "about" -> showSettings()
                     else -> showDashboard()
@@ -331,6 +333,7 @@ class MainActivity : AppCompatActivity() {
             "settings_chat" -> showChatSettings()
             "settings_account" -> showAccountSettings()
             "about" -> showAbout()
+            "permission_setup" -> showPermissionSetup()
             "welcome" -> showWelcome()
             else -> showDashboard()
         }
@@ -589,7 +592,7 @@ class MainActivity : AppCompatActivity() {
                 val audioManager = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
                 val maxVolume = audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                 val volume = audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) * 100 / maxVolume
-                details.addView(text(this, "${battery ?: tr("Battery unavailable", "Battery မရရှိနိုင်ပါ")}  •  ${tr("Volume", "အသံ")} $volume%", 9f, ThemeHelper.gray).apply {
+                details.addView(text(this, "${battery ?: tr("Battery unavailable", "Battery မရရှိနိုင်ပါ")}  •  ${tr("Media volume", "အသံအတိုးအကျယ်")} $volume%", 9f, ThemeHelper.gray).apply {
                     gravity = Gravity.START
                     maxLines = 1
                 })
@@ -600,7 +603,8 @@ class MainActivity : AppCompatActivity() {
                     LinearLayout.LayoutParams(dp(this, 82), dp(this, 34)))
             } else if (audioReceiver) {
                 val paired = try { device.bondState == BluetoothDevice.BOND_BONDED } catch (_: SecurityException) { false }
-                row.addView(btn(this, if (paired) tr("Connect", "ချိတ်ဆက်ရန်") else tr("Pair", "တွဲရန်")) {
+                val connected = connectedAudioReceiverAddresses.contains(try { device.address } catch (_: SecurityException) { "" })
+                row.addView(btn(this, if (connected) tr("Connected", "ချိတ်ဆက်ပြီး") else if (paired) tr("Connect", "ချိတ်ဆက်ရန်") else tr("Pair", "တွဲရန်")) {
                     pairAudioReceiver(device)
                 }, LinearLayout.LayoutParams(dp(this, 82), dp(this, 34)))
             } else {
@@ -637,8 +641,13 @@ class MainActivity : AppCompatActivity() {
                     val connected = try { proxy.getConnectionState(device) == BluetoothProfile.STATE_CONNECTED }
                         catch (_: SecurityException) { false }
                     adapter?.closeProfileProxy(profile, proxy)
-                    if (connected) radarStatus?.text = tr("Audio receiver connected", "Audio Receiver ချိတ်ဆက်ပြီးပါပြီ")
-                    else {
+                    if (connected) {
+                        connectedAudioReceiverAddresses.add(device.address)
+                        radarStatus?.text = tr("Audio receiver connected", "Audio Receiver ချိတ်ဆက်ပြီးပါပြီ")
+                        renderNearbyUsers()
+                    } else {
+                        connectedAudioReceiverAddresses.remove(device.address)
+                        renderNearbyUsers()
                         radarStatus?.text = tr("Paired • Select the receiver in Bluetooth settings to connect", "Pair ပြီးပါပြီ • ချိတ်ဆက်ရန် Bluetooth Settings တွင် Receiver ကို ရွေးပါ")
                         startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
                     }
