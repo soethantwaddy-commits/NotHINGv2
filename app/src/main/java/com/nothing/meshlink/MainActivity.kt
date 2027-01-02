@@ -262,7 +262,7 @@ class MainActivity : AppCompatActivity() {
         if (btPeers.any { it.isConnected }) {
             flushOutbox()
             startBluetoothForegroundService(connectedNearbyName ?: "NotHING user")
-            if (currentScreen == "home") {
+            if (currentScreen == "home" || currentScreen == "radar") {
                 radarStatus?.text = tr(
                     "Connected • ${connectedNearbyName ?: "NotHING user"}",
                     "ချိတ်ဆက်ထားသည် • ${connectedNearbyName ?: "NotHING user"}"
@@ -272,7 +272,7 @@ class MainActivity : AppCompatActivity() {
             nearbyDevices.values.filter { !it.isMeshLink && isAudioReceiver(it.device) &&
                 try { it.device.bondState == BluetoothDevice.BOND_BONDED } catch (_: SecurityException) { false }
             }.forEach { refreshAudioReceiverConnection(it.device) }
-            if (currentScreen == "home") {
+            if (currentScreen == "home" || currentScreen == "radar") {
                 radarStatus?.text = tr(
                     "Ready to discover nearby NotHING users",
                     "အနီးအနား NotHING အသုံးပြုသူများကို ရှာဖွေရန် အသင့်ဖြစ်သည်"
@@ -302,7 +302,7 @@ class MainActivity : AppCompatActivity() {
             nearbyDevices.size,
             connectedNearbyName
         )
-        if (currentScreen == "home") {
+        if (currentScreen == "home" || currentScreen == "radar") {
             radarStatus?.text = if (btPeers.any { it.isConnected }) {
                 tr(
                     "Connected • ${connectedNearbyName ?: "NotHING user"}",
@@ -672,7 +672,7 @@ class MainActivity : AppCompatActivity() {
                 private fun handleBattery(gatt: BluetoothGatt, value: ByteArray, status: Int) {
                     if (status == BluetoothGatt.GATT_SUCCESS && value.isNotEmpty()) {
                         receiverBatteryLevels[address] = value[0].toInt() and 0xff
-                        runOnUiThread { if (currentScreen == "home") renderNearbyUsers() }
+                        runOnUiThread { if (currentScreen == "home" || currentScreen == "radar") renderNearbyUsers() }
                     }
                     finish(gatt)
                 }
@@ -976,7 +976,7 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener {
                     if (!active) {
                         sound.click()
-                        if (currentScreen == "home" && radarScanning) stopRadarScan(clearResults = true)
+                        if ((currentScreen == "home" || currentScreen == "radar") && radarScanning) stopRadarScan(clearResults = true)
                         when (key) {
                             "home" -> showDashboard()
                             "chats" -> showChat()
@@ -1513,7 +1513,7 @@ class MainActivity : AppCompatActivity() {
                     "Could not reconnect • Tap Radar to search manually",
                     "ပြန်ချိတ်ဆက်မရပါ • ကိုယ်တိုင်ရှာရန် Radar ကိုနှိပ်ပါ"
                 )
-                if (currentScreen == "home") radarStatus?.text = message else status?.text = message
+                if (currentScreen == "home" || currentScreen == "radar") radarStatus?.text = message else status?.text = message
             }
             return
         }
@@ -1530,7 +1530,7 @@ class MainActivity : AppCompatActivity() {
                     "Pair with this peer again to reconnect",
                     "ပြန်ချိတ်ဆက်ရန် ဤအသုံးပြုသူနှင့် Pairing ပြန်လုပ်ပါ"
                 )
-                if (currentScreen == "home") radarStatus?.text = message else status?.text = message
+                if (currentScreen == "home" || currentScreen == "radar") radarStatus?.text = message else status?.text = message
                 return@Runnable
             }
             connectDev(device)
@@ -1541,7 +1541,7 @@ class MainActivity : AppCompatActivity() {
             "Reconnecting to the last NotHING peer…",
             "နောက်ဆုံးချိတ်ဆက်ခဲ့သော NotHING အသုံးပြုသူထံ ပြန်ချိတ်ဆက်နေသည်…"
         )
-        if (currentScreen == "home") radarStatus?.text = message else status?.text = message
+        if (currentScreen == "home" || currentScreen == "radar") radarStatus?.text = message else status?.text = message
     }
 
     fun startListen(): Unit {
@@ -1616,7 +1616,7 @@ class MainActivity : AppCompatActivity() {
                     "Bluetooth connection failed • ${e.message ?: "unknown"}",
                     "Bluetooth ချိတ်ဆက်မှု မအောင်မြင်ပါ • ${e.message ?: "unknown"}"
                 )
-                if (currentScreen == "home") radarStatus?.text = failure else status?.text = failure
+                if (currentScreen == "home" || currentScreen == "radar") radarStatus?.text = failure else status?.text = failure
                 val targetAddress = try { device.address } catch (_: Exception) { "" }
                 if (targetAddress.isNotBlank() &&
                     prefs.getString("last_peer_address", null) == targetAddress) {
@@ -1722,7 +1722,7 @@ class MainActivity : AppCompatActivity() {
                     stopBluetoothForegroundService()
                     connectedNearbyName = null
                     radarView?.setState(false, false, nearbyDevices.size, null)
-                    if (currentScreen == "home") radarStatus?.text = tr("Disconnected • Tap radar to search again", "ချိတ်ဆက်မှု ပြတ်တောက်သည် • ပြန်ရှာရန် Radar ကိုနှိပ်ပါ")
+                    if (currentScreen == "home" || currentScreen == "radar") radarStatus?.text = tr("Disconnected • Tap radar to search again", "ချိတ်ဆက်မှု ပြတ်တောက်သည် • ပြန်ရှာရန် Radar ကိုနှိပ်ပါ")
                     if (currentScreen == "chat") status?.text = tr("Bluetooth disconnected", "Bluetooth ချိတ်ဆက်မှု ပြတ်တောက်သွားသည်")
                     val saved = prefs.getString("last_peer_address", null)
                     if (!saved.isNullOrBlank() && saved == address) scheduleReconnect(saved)
