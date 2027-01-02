@@ -657,18 +657,19 @@ class MainActivity : AppCompatActivity() {
                 dp(this@MainActivity, 4), dp(this@MainActivity, 5))
         }
         val entries = listOf(
-            Triple("home", "⌂", tr("Home", "ပင်မ")),
-            Triple("chats", "▤", tr("Chats", "စာများ")),
-            Triple("profile", "●", tr("Profile", "ကိုယ်ရေး")),
-            Triple("settings", "⚙", tr("Settings", "ဆက်တင်များ"))
+            Triple("home", R.drawable.ic_nav_home, tr("Home", "ပင်မ")),
+            Triple("chats", R.drawable.ic_nav_chat, tr("Chats", "စာများ")),
+            Triple("profile", R.drawable.ic_nav_contacts, tr("Profile", "ကိုယ်ရေး")),
+            Triple("settings", R.drawable.ic_nav_settings, tr("Settings", "ဆက်တင်များ"))
         )
-        entries.forEach { (key, glyph, label) ->
+        entries.forEach { (key, iconRes, label) ->
             val active = selected == key
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 isClickable = true
                 isFocusable = true
+                contentDescription = label
                 setOnClickListener {
                     if (!active) {
                         sound.click()
@@ -682,7 +683,14 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-            item.addView(text(this, glyph, 21f, if (active) ThemeHelper.textPrimary else ThemeHelper.gray))
+            val icon = ImageView(this).apply {
+                setImageResource(iconRes)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                imageTintList = android.content.res.ColorStateList.valueOf(
+                    if (active) ThemeHelper.textPrimary else ThemeHelper.gray
+                )
+            }
+            item.addView(icon, LinearLayout.LayoutParams(dp(this, 22), dp(this, 22)))
             item.addView(text(this, label, 10f, if (active) ThemeHelper.textPrimary else ThemeHelper.gray).apply {
                 typeface = if (active) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             })
