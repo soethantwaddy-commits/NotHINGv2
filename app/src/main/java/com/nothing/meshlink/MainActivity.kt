@@ -76,6 +76,7 @@ class MainActivity : AppCompatActivity() {
     private var reconnectRunnable: Runnable? = null
     private var reconnectAttempts = 0
     private var pendingBondAddress: String? = null
+    private var pendingAudioPairAddress: String? = null
     private var bondReceiver: BroadcastReceiver? = null
     private var outboxRetryRunnable: Runnable? = null
     private val nearbyBluetooth: NearbyBluetooth by lazy {
@@ -148,7 +149,16 @@ class MainActivity : AppCompatActivity() {
                 val device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE) as? BluetoothDevice ?: return
                 val state = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE)
                 val address = try { device.address } catch (_: SecurityException) { return }
-                if (state == BluetoothDevice.BOND_BONDED && pendingBondAddress == address) {
+                if (state == BluetoothDevice.BOND_BONDED && pendingAudioPairAddress == address) {
+                    pendingAudioPairAddress = null
+                    radarStatus?.text = tr("Receiver paired • Opening audio connection settings…", "Receiver Pair ပြီးပါပြီ • အသံချိတ်ဆက်မှု ဆက်တင်ဖွင့်နေသည်…")
+                    renderNearbyUsers()
+                    openAudioReceiverSettings(device)
+                } else if (state == BluetoothDevice.BOND_NONE && pendingAudioPairAddress == address) {
+                    pendingAudioPairAddress = null
+                    radarStatus?.text = tr("Receiver pairing cancelled", "Receiver Pairing ပယ်ဖျက်လိုက်သည်")
+                    renderNearbyUsers()
+                } else if (state == BluetoothDevice.BOND_BONDED && pendingBondAddress == address) {
                     pendingBondAddress = null
                     radarStatus?.text = tr("Paired • Connecting to NotHING user…", "Pairing ပြီးပါပြီ • NotHING အသုံးပြုသူထံ ချိတ်ဆက်နေသည်…")
                     connectDev(device)
@@ -176,7 +186,9 @@ class MainActivity : AppCompatActivity() {
             }
         })
         hideSys()
-        if (prefs.getBoolean("policies_accepted", false)) {
+        if (!hasStartupPermissions()) {
+            showPermissionSetup()
+        } else if (prefs.getBoolean("policies_accepted", false)) {
             if (intent.getBooleanExtra("open_chat", false)) showChat() else showDashboard()
         } else showWelcome()
     }
@@ -188,7 +200,14 @@ class MainActivity : AppCompatActivity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 102) {
+        if (requestCode == 100) {
+            if (hasStartupPermissions()) {
+                prefs.edit().putBoolean("startup_permissions_checked", true).apply()
+                if (prefs.getBoolean("policies_accepted", false)) showDashboard() else showWelcome()
+            } else {
+                showPermissionSetup()
+            }
+        } else if (requestCode == 102) {
             val scanAndConnectGranted = if (Build.VERSION.SDK_INT >= 31) {
                 checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED &&
                     checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
@@ -385,6 +404,24 @@ class MainActivity : AppCompatActivity() {
     }
 
 
+    private fun startupPermissions(): Array<String> = if (Build.VERSION.SDK_INT >= 31) {
+        arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
+            Manifest.permission.BLUETOOTH_ADVERTISE)
+    } else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+
+    private fun hasStartupPermissions(): Boolean =
+        startupPermissions().all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+    private fun requestStartupPermissions() {
+        val missing = startupPermissions().filter {
+            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isEmpty()) {
+            prefs.edit().putBoolean("startup_permissions_checked", true).apply()
+            if (prefs.getBoolean("policies_accepted", false)) showDashboard() else showWelcome()
+        } else requestPermissions(missing.toTypedArray(), 100)
+    }
+
     private fun hasNearbyPermissions(): Boolean =
         if (Build.VERSION.SDK_INT >= 31) {
             checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED &&
@@ -543,20 +580,75 @@ class MainActivity : AppCompatActivity() {
                 gravity = Gravity.START
                 maxLines = 1
             })
+            val audioReceiver = !nearby.isMeshLink && isAudioReceiver(device)
+            if (audioReceiver) {
+                val battery = if (Build.VERSION.SDK_INT >= 33) {
+                    try { device.getBatteryLevel().takeIf { it >= 0 }?.let { "${it}%" } }
+                    catch (_: SecurityException) { null }
+                } else null
+                val audioManager = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+                val maxVolume = audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                val volume = audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) * 100 / maxVolume
+                details.addView(text(this, "${battery ?: tr("Battery unavailable", "Battery မရရှိနိုင်ပါ")}  •  ${tr("Volume", "အသံ")} $volume%", 9f, ThemeHelper.gray).apply {
+                    gravity = Gravity.START
+                    maxLines = 1
+                })
+            }
             row.addView(details, LinearLayout.LayoutParams(0, -1, 1f))
             if (nearby.isMeshLink) {
-                row.addView(btn(this, tr("Connect", "ချိတ်ဆက်ရန်")) {
-                    connectNearbyDevice(device)
+                row.addView(btn(this, tr("Connect", "ချိတ်ဆက်ရန်")) { connectNearbyDevice(device) },
+                    LinearLayout.LayoutParams(dp(this, 82), dp(this, 34)))
+            } else if (audioReceiver) {
+                val paired = try { device.bondState == BluetoothDevice.BOND_BONDED } catch (_: SecurityException) { false }
+                row.addView(btn(this, if (paired) tr("Connect", "ချိတ်ဆက်ရန်") else tr("Pair", "တွဲရန်")) {
+                    pairAudioReceiver(device)
                 }, LinearLayout.LayoutParams(dp(this, 82), dp(this, 34)))
             } else {
-                row.addView(text(this, tr("Nearby", "အနီးအနား"), 9f, ThemeHelper.gray).apply {
-                    gravity = Gravity.CENTER
-                }, LinearLayout.LayoutParams(dp(this, 48), -1))
+                row.addView(text(this, tr("Nearby", "အနီးအနား"), 9f, ThemeHelper.gray).apply { gravity = Gravity.CENTER },
+                    LinearLayout.LayoutParams(dp(this, 48), -1))
             }
-            list.addView(row, LinearLayout.LayoutParams(-1, dp(this, 52)).apply {
+            list.addView(row, LinearLayout.LayoutParams(-1, dp(this, if (audioReceiver) 66 else 52)).apply {
                 bottomMargin = dp(this@MainActivity, 4)
             })
         }
+    }
+
+    private fun isAudioReceiver(device: BluetoothDevice): Boolean {
+        val major = try { device.bluetoothClass?.majorDeviceClass ?: 0 } catch (_: SecurityException) { 0 }
+        return major == 0x0400
+    }
+
+    private fun pairAudioReceiver(device: BluetoothDevice) {
+        try {
+            if (device.bondState == BluetoothDevice.BOND_BONDED) { openAudioReceiverSettings(device); return }
+            pendingAudioPairAddress = device.address
+            val started = device.createBond()
+            radarStatus?.text = if (started || device.bondState == BluetoothDevice.BOND_BONDING)
+                tr("Confirm pairing in the Android Bluetooth prompt…", "Android Bluetooth Pairing တောင်းဆိုမှုကို အတည်ပြုပါ…")
+            else { pendingAudioPairAddress = null; tr("Could not start receiver pairing", "Receiver Pairing မစတင်နိုင်ပါ") }
+        } catch (_: SecurityException) { requestNearbyPermissions() }
+    }
+
+    private fun openAudioReceiverSettings(device: BluetoothDevice) {
+        try {
+            val listener = object : BluetoothProfile.ServiceListener {
+                override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
+                    if (profile != BluetoothProfile.A2DP) return
+                    val connected = try { proxy.getConnectionState(device) == BluetoothProfile.STATE_CONNECTED }
+                        catch (_: SecurityException) { false }
+                    adapter?.closeProfileProxy(profile, proxy)
+                    if (connected) radarStatus?.text = tr("Audio receiver connected", "Audio Receiver ချိတ်ဆက်ပြီးပါပြီ")
+                    else {
+                        radarStatus?.text = tr("Paired • Select the receiver in Bluetooth settings to connect", "Pair ပြီးပါပြီ • ချိတ်ဆက်ရန် Bluetooth Settings တွင် Receiver ကို ရွေးပါ")
+                        startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
+                    }
+                }
+                override fun onServiceDisconnected(profile: Int) = Unit
+            }
+            val requested = adapter?.getProfileProxy(this, listener, BluetoothProfile.A2DP) ?: false
+            if (!requested) startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
+        } catch (_: SecurityException) { requestNearbyPermissions() }
+        catch (_: Exception) { startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)) }
     }
 
     private fun connectNearbyDevice(device: BluetoothDevice) {
@@ -585,7 +677,52 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showPermissionSetup() {
+        currentScreen = "permission_setup"
+        val screen = FrameLayout(this).apply { setBackgroundColor(ThemeHelper.dark) }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(this@MainActivity, 28), dp(this@MainActivity, 24),
+                dp(this@MainActivity, 28), dp(this@MainActivity, 24))
+        }
+        content.addView(ImageView(this).apply {
+            setImageResource(R.drawable.app_icon)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "NotHING MeshLink"
+        }, LinearLayout.LayoutParams(dp(this, 82), dp(this, 82)).apply {
+            bottomMargin = dp(this@MainActivity, 18)
+        })
+        content.addView(text(this, tr("Preparing NotHING MeshLink", "NotHING MeshLink ကို ပြင်ဆင်နေသည်"),
+            21f, ThemeHelper.textPrimary).apply { gravity = Gravity.CENTER; typeface = Typeface.DEFAULT_BOLD })
+        content.addView(text(this, tr(
+            "Allow the required Bluetooth permissions together to use Radar, discover nearby devices and connect to audio receivers.",
+            "Radar အသုံးပြုရန်၊ အနီးအနား Bluetooth ပစ္စည်းများ ရှာဖွေရန်နှင့် Audio Receiver ချိတ်ဆက်ရန် လိုအပ်သော Bluetooth ခွင့်ပြုချက်များကို တစ်ခါတည်း ခွင့်ပြုပေးပါ။"
+        ), 13f, ThemeHelper.gray).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(this@MainActivity, 12), 0, dp(this@MainActivity, 20))
+        })
+        content.addView(btn(this, tr("Allow all required permissions", "လိုအပ်သော ခွင့်ပြုချက်အားလုံး ခွင့်ပြုမည်")) {
+            requestStartupPermissions()
+        }, LinearLayout.LayoutParams(-1, dp(this, 48)))
+        content.addView(btn(this, tr("Open App Settings", "App Settings ဖွင့်ရန်")) {
+            startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = android.net.Uri.parse("package:$packageName")
+            })
+        }, LinearLayout.LayoutParams(-1, dp(this, 44)).apply { topMargin = dp(this@MainActivity, 8) })
+        content.addView(text(this, tr(
+            "Android requires you to approve system permission prompts. NotHING cannot accept permissions automatically.",
+            "Android စနစ်၏ Permission တောင်းခံမှုများကို အသုံးပြုသူကိုယ်တိုင် ခွင့်ပြုပေးရပါမည်။ NotHING က အလိုအလျောက် Allow မလုပ်နိုင်ပါ။"
+        ), 10f, ThemeHelper.gray).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(this@MainActivity, 16), 0, 0)
+        })
+        screen.addView(content, FrameLayout.LayoutParams(-1, -1))
+        setScreen(screen)
+    }
+
     fun showWelcome() {
+        if (!hasStartupPermissions()) { showPermissionSetup(); return }
         currentScreen = "welcome"
         val root = FrameLayout(this).apply { setBackgroundColor(ThemeHelper.dark) }
         val content = LinearLayout(this).apply {
@@ -674,7 +811,7 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("Privacy Policy")
-                    .setMessage("NotHING MeshLink is designed for direct Bluetooth communication and does not require an online account or cloud service. Chat history and pending messages are stored on this device using Android Keystore-backed encryption. Nearby discovery uses Bluetooth Low Energy only while Radar search is active. Your profile name is shared only after the NotHING app handshake. Bluetooth permissions are requested when you start Radar; notifications are optional. Optional shared-key encryption protects message payloads when enabled on both devices. The app does not upload your chat history to a server.")
+                    .setMessage("NotHING MeshLink is designed for direct Bluetooth communication and does not require an online account or cloud service. Chat history and pending messages are stored on this device using Android Keystore-backed encryption. Nearby discovery uses Bluetooth Low Energy and classic Bluetooth only while Radar search is active. Required Bluetooth permissions are requested together during first-launch setup; notifications remain optional. Optional shared-key encryption protects message payloads when enabled on both devices. The app does not upload your chat history to a server.")
                     .setPositiveButton("Close", null).show()
             }
         }
@@ -853,7 +990,7 @@ class MainActivity : AppCompatActivity() {
         }
         radarUserScroll = userScroll
         renderNearbyUsers()
-        screen.addView(userScroll, LinearLayout.LayoutParams(-1, dp(this, 76)))
+        screen.addView(userScroll, LinearLayout.LayoutParams(-1, dp(this, 112)))
         screen.addView(text(this, tr("Tap to discover • Tap again to stop • Tap connected Radar to disconnect", "ရှာဖွေရန်နှိပ်ပါ • ရပ်ရန်ထပ်နှိပ်ပါ • ချိတ်ဆက်ထားပါက ဖြုတ်ရန်နှိပ်ပါ"), 11f, ThemeHelper.gray))
         addBottomNavigation(screen, "home")
         setScreen(screen)
