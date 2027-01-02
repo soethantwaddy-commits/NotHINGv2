@@ -85,7 +85,7 @@ class MainActivity : AppCompatActivity() {
     private val nearbyBluetooth: NearbyBluetooth by lazy {
         NearbyBluetooth(this, { device, rssi, isMeshLink ->
             runOnUiThread {
-                if (currentScreen == "home") {
+                if (currentScreen == "home" || currentScreen == "radar") {
                     try {
                         val address = device.address
                         val previous = nearbyDevices[address]
@@ -648,7 +648,7 @@ class MainActivity : AppCompatActivity() {
                         connectedAudioReceiverAddresses.add(device.address)
                         readReceiverBattery(device)
                     } else connectedAudioReceiverAddresses.remove(device.address)
-                    if (currentScreen == "home") renderNearbyUsers()
+                    if (currentScreen == "home" || currentScreen == "radar") renderNearbyUsers()
                 }
                 override fun onServiceDisconnected(profile: Int) = Unit
             }
@@ -957,8 +957,9 @@ class MainActivity : AppCompatActivity() {
         }
         val entries = listOf(
             Triple("home", R.drawable.ic_nav_home, tr("Home", "ပင်မ")),
-            Triple("chats", R.drawable.ic_nav_chat, tr("Chats", "စာများ")),
-            Triple("profile", R.drawable.ic_nav_contacts, tr("Profile", "ကိုယ်ရေး")),
+            Triple("chats", R.drawable.ic_nav_chat, tr("Chat", "စာများ")),
+            Triple("contacts", R.drawable.ic_nav_contacts, tr("Contacts", "အဆက်အသွယ်")),
+            Triple("radar", R.drawable.ic_nav_home, tr("Radar", "Radar")),
             Triple("settings", R.drawable.ic_nav_settings, tr("Settings", "ဆက်တင်များ"))
         )
         entries.forEach { (key, iconRes, label) ->
@@ -976,7 +977,8 @@ class MainActivity : AppCompatActivity() {
                         when (key) {
                             "home" -> showDashboard()
                             "chats" -> showChat()
-                            "profile" -> showProfile()
+                            "contacts" -> showContacts()
+                            "radar" -> showRadar()
                             "settings" -> showSettings()
                         }
                     }
@@ -1005,11 +1007,15 @@ class MainActivity : AppCompatActivity() {
     fun showDashboard() {
         currentScreen = "home"
         val screen = root(this)
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(this@MainActivity, 2), dp(this@MainActivity, 4),
+                dp(this@MainActivity, 2), dp(this@MainActivity, 12))
+        }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(this@MainActivity, 2), dp(this@MainActivity, 2),
-                dp(this@MainActivity, 2), dp(this@MainActivity, 8))
         }
         header.addView(ImageView(this).apply {
             setImageResource(R.drawable.app_icon)
@@ -1018,63 +1024,154 @@ class MainActivity : AppCompatActivity() {
         }, LinearLayout.LayoutParams(dp(this, 42), dp(this, 42)))
         val brand = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(this@MainActivity, 8), 0, 0, 0)
+            setPadding(dp(this@MainActivity, 9), 0, 0, 0)
         }
-        brand.addView(text(this, "NotHING", 20f, ThemeHelper.textPrimary).apply {
-            gravity = Gravity.START
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        brand.addView(text(this, "MeshLink", 10f, ThemeHelper.gray).apply { gravity = Gravity.START })
+        brand.addView(text(this, "NotHING", 21f, ThemeHelper.textPrimary).apply { typeface = Typeface.DEFAULT_BOLD })
+        brand.addView(text(this, "MESH LINK • INTERNET FIRST", 9f, ThemeHelper.gray))
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(btn(this, "●") { showProfile() }, LinearLayout.LayoutParams(dp(this, 42), dp(this, 42)))
-        screen.addView(header)
-        screen.addView(text(this, tr("NEARBY RADAR", "အနီးအနား Radar"), 12f, ThemeHelper.gray).apply {
+        content.addView(header)
+        content.addView(text(this, tr("Your connected world", "သင့်ရဲ့ ချိတ်ဆက်ထားသော ကမ္ဘာ"), 23f, ThemeHelper.textPrimary).apply {
             typeface = Typeface.DEFAULT_BOLD
-            letterSpacing = 0.18f
-            setPadding(0, dp(this@MainActivity, 5), 0, dp(this@MainActivity, 2))
+            setPadding(0, dp(this@MainActivity, 22), 0, dp(this@MainActivity, 3))
         })
+        content.addView(text(this, tr("Messages and people, wherever you are.", "ဘယ်နေရာမှာရှိရှိ မိတ်ဆွေများနှင့် ဆက်သွယ်ပါ။"), 12f, ThemeHelper.gray))
+        val online = com.nothing.meshlink.data.remote.FirebaseRuntime.isConfigured(this)
+        val connectionCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(this@MainActivity, 14), dp(this@MainActivity, 13),
+                dp(this@MainActivity, 14), dp(this@MainActivity, 13))
+            background = GradientDrawable().apply {
+                setColor(ThemeHelper.panel)
+                cornerRadius = dp(this@MainActivity, 14).toFloat()
+                setStroke(dp(this@MainActivity, 1), ThemeHelper.border)
+            }
+        }
+        connectionCard.addView(text(this, tr("INTERNET CONNECTION", "အင်တာနက် ချိတ်ဆက်မှု"), 10f, ThemeHelper.gray).apply {
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        connectionCard.addView(text(this,
+            if (online) tr("Firebase project detected", "Firebase Project တွေ့ရှိသည်")
+            else tr("Internet account setup required", "Internet အကောင့် စတင်သတ်မှတ်ရန် လိုအပ်သည်"),
+            15f, ThemeHelper.textPrimary).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(this@MainActivity, 5), 0, dp(this@MainActivity, 3))
+        })
+        connectionCard.addView(text(this,
+            if (online) tr("Internet messaging is ready for account sign-in.", "အကောင့်ဝင်ပြီး Internet စာပို့စနစ် အသုံးပြုနိုင်ပါပြီ။")
+            else tr("Add the project owner's google-services.json to enable phone OTP and cloud messaging.", "Phone OTP နှင့် Cloud Messaging ဖွင့်ရန် ပိုင်ရှင်၏ google-services.json ထည့်ရန်လိုသည်။"),
+            11f, ThemeHelper.gray))
+        content.addView(connectionCard, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(this@MainActivity, 16)
+        })
+        content.addView(btn(this, tr("Set up Internet account", "Internet အကောင့် စတင်ရန်")) {
+            showInternetAccount()
+        }, params(this, 46))
+        content.addView(text(this, tr("QUICK ACCESS", "အမြန်ဝင်ရန်"), 10f, ThemeHelper.gray).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(this@MainActivity, 19), 0, dp(this@MainActivity, 7))
+        })
+        val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        quick.addView(btn(this, tr("Find people", "လူရှာရန်")) { showContacts() },
+            LinearLayout.LayoutParams(0, dp(this, 46), 1f).apply { rightMargin = dp(this@MainActivity, 5) })
+        quick.addView(btn(this, tr("Open Radar", "Radar ဖွင့်ရန်")) { showRadar() },
+            LinearLayout.LayoutParams(0, dp(this, 46), 1f).apply { leftMargin = dp(this@MainActivity, 5) })
+        content.addView(quick)
+        content.addView(text(this, tr("RECENT CHATS", "လတ်တလော စကားပြောမှုများ"), 10f, ThemeHelper.gray).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(this@MainActivity, 19), 0, dp(this@MainActivity, 7))
+        })
+        val recentName = connectedNearbyName ?: prefs.getString("last_peer_display_name", null)
+        val recent = btn(this, recentName ?: tr("No conversations yet • Start chatting", "စကားပြောမှတ်တမ်းမရှိသေးပါ • စတင်စကားပြောပါ")) {
+            showChat()
+        }
+        content.addView(recent, params(this, 50))
+        content.addView(text(this, tr("GROUPS & COMMUNITIES", "အဖွဲ့များနှင့် အသိုင်းအဝိုင်းများ"), 10f, ThemeHelper.gray).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(this@MainActivity, 16), 0, dp(this@MainActivity, 7))
+        })
+        content.addView(btn(this, tr("Groups and community channels", "Group များနှင့် Community Channel များ")) {
+            AlertDialog.Builder(this).setMessage(tr("Groups & Communities will be available after the Internet account and backend are configured.", "Internet အကောင့်နှင့် Backend ချိတ်ဆက်ပြီးနောက် Groups နှင့် Communities ကို အသုံးပြုနိုင်ပါမည်။"))
+                .setPositiveButton("OK", null).show()
+        }, params(this, 48))
+        scroll.addView(content)
+        screen.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        addBottomNavigation(screen, "home")
+        setScreen(screen)
+    }
+
+    fun showContacts() {
+        currentScreen = "contacts"
+        val screen = root(this)
+        screen.addView(text(this, tr("Contacts", "အဆက်အသွယ်များ"), 24f, ThemeHelper.textPrimary).apply {
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        screen.addView(text(this, tr("Find people by their unique MeshLink username.", "MeshLink Username ဖြင့် အသုံးပြုသူများကို ရှာပါ။"), 12f, ThemeHelper.gray))
+        val search = EditText(this).apply {
+            hint = tr("Search username", "Username ရှာရန်")
+            setSingleLine(true)
+            setTextColor(ThemeHelper.textPrimary)
+            setHintTextColor(ThemeHelper.gray)
+            background = GradientDrawable().apply {
+                setColor(ThemeHelper.panel)
+                cornerRadius = dp(this@MainActivity, 12).toFloat()
+                setStroke(dp(this@MainActivity, 1), ThemeHelper.border)
+            }
+            setPadding(dp(this@MainActivity, 12), 0, dp(this@MainActivity, 12), 0)
+        }
+        screen.addView(search, LinearLayout.LayoutParams(-1, dp(this, 48)).apply {
+            topMargin = dp(this@MainActivity, 16)
+        })
+        val result = text(this, tr("Sign in to search MeshLink users.", "MeshLink အသုံးပြုသူများကို ရှာရန် အကောင့်ဝင်ပါ။"), 12f, ThemeHelper.gray)
+        screen.addView(result, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(this@MainActivity, 12) })
+        screen.addView(btn(this, tr("Search", "ရှာရန်")) {
+            if (!com.nothing.meshlink.data.remote.FirebaseRuntime.isConfigured(this)) {
+                result.text = tr("Firebase setup is required before username search can run.", "Username ရှာဖွေရန် Firebase ချိတ်ဆက်မှု လိုအပ်သည်။")
+            } else {
+                result.text = tr("Sign in with your phone number before searching.", "ရှာဖွေရန် Phone Number ဖြင့် အရင်အကောင့်ဝင်ပါ။")
+                showInternetAccount()
+            }
+        }, params(this, 44))
+        screen.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
+        addBottomNavigation(screen, "contacts")
+        setScreen(screen)
+    }
+
+    fun showRadar() {
+        currentScreen = "radar"
+        val screen = root(this)
+        screen.addView(text(this, tr("Radar", "Radar"), 23f, ThemeHelper.textPrimary).apply {
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        screen.addView(text(this, tr("Discover nearby MeshLink users and Bluetooth devices.", "အနီးအနား MeshLink အသုံးပြုသူများနှင့် Bluetooth ပစ္စည်းများကို ရှာပါ။"), 11f, ThemeHelper.gray))
         radarStatus = text(this,
-            if (radarScanning) tr("Searching for NotHING users…", "NotHING အသုံးပြုသူများကို ရှာဖွေနေသည်…")
-            else if (btPeers.any { it.isConnected }) tr("Connected • ${connectedNearbyName ?: "NotHING user"}", "ချိတ်ဆက်ထားသည် • ${connectedNearbyName ?: "NotHING user"}")
-            else tr("Ready to discover nearby NotHING users", "အနီးအနား NotHING အသုံးပြုသူများကို ရှာဖွေရန် အသင့်ဖြစ်သည်"), 12f, ThemeHelper.gray)
+            if (radarScanning) tr("Searching for nearby devices…", "အနီးအနားပစ္စည်းများ ရှာဖွေနေသည်…")
+            else tr("Radar is ready", "Radar အသင့်ဖြစ်သည်"), 12f, ThemeHelper.gray)
         screen.addView(radarStatus)
         radarView = RadarView(this).apply {
-            setState(
-                radarScanning,
-                btPeers.any { it.isConnected },
-                nearbyDevices.size,
-                connectedNearbyName ?: prefs.getString("last_peer_display_name", null)
-            )
-            contentDescription = tr("Tap to discover, tap again to stop, or tap a connected Radar to disconnect", "ရှာဖွေရန်နှိပ်ပါ၊ ရပ်ရန်ထပ်နှိပ်ပါ၊ ချိတ်ဆက်ထားပါက ဖြုတ်ရန်နှိပ်ပါ")
+            setState(radarScanning, btPeers.any { it.isConnected }, nearbyDevices.size,
+                connectedNearbyName ?: prefs.getString("last_peer_display_name", null))
+            contentDescription = tr("Tap to start or stop Radar", "Radar စတင်ရန် သို့မဟုတ် ရပ်ရန် နှိပ်ပါ")
             setOnClickListener {
-                animate().scaleX(0.985f).scaleY(0.985f).setDuration(90L).withEndAction {
-                    animate().scaleX(1f).scaleY(1f).setDuration(110L).start()
-                }.start()
                 if (btPeers.any { it.isConnected }) {
                     AlertDialog.Builder(this@MainActivity)
-                        .setTitle(tr("Disconnect from peer?", "တစ်ဖက်အသုံးပြုသူနှင့် ချိတ်ဆက်မှု ဖြုတ်မလား။"))
-                        .setMessage(connectedNearbyName ?: tr("Connected NotHING user", "ချိတ်ဆက်ထားသော NotHING အသုံးပြုသူ"))
+                        .setTitle(tr("Disconnect from peer?", "ချိတ်ဆက်မှု ဖြုတ်မလား။"))
                         .setNegativeButton(tr("Cancel", "မလုပ်တော့ပါ"), null)
-                        .setPositiveButton(tr("Disconnect", "ချိတ်ဆက်မှု ဖြုတ်ရန်")) { _, _ -> disconnectPeer() }
+                        .setPositiveButton(tr("Disconnect", "ဖြုတ်မည်")) { _, _ -> disconnectPeer() }
                         .show()
                 } else if (radarScanning) stopRadarScan() else startRadarScan()
             }
         }
-        screen.addView(radarView, LinearLayout.LayoutParams(-1, 0, 1f).apply {
-            topMargin = dp(this@MainActivity, 4)
-        })
-        val userList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        radarUsers = userList
-        val userScroll = ScrollView(this).apply {
-            addView(userList)
+        screen.addView(radarView, LinearLayout.LayoutParams(-1, 0, 1f))
+        radarUsers = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        radarUserScroll = ScrollView(this).apply {
+            addView(radarUsers)
             visibility = if (nearbyDevices.isEmpty()) View.GONE else View.VISIBLE
         }
-        radarUserScroll = userScroll
         renderNearbyUsers()
-        screen.addView(userScroll, LinearLayout.LayoutParams(-1, dp(this, 112)))
-        screen.addView(text(this, tr("Tap to discover • Tap again to stop • Tap connected Radar to disconnect", "ရှာဖွေရန်နှိပ်ပါ • ရပ်ရန်ထပ်နှိပ်ပါ • ချိတ်ဆက်ထားပါက ဖြုတ်ရန်နှိပ်ပါ"), 11f, ThemeHelper.gray))
-        addBottomNavigation(screen, "home")
+        screen.addView(radarUserScroll, LinearLayout.LayoutParams(-1, dp(this, 116)))
+        screen.addView(text(this, tr("MeshLink users can connect. Other Bluetooth devices are Radar-only.", "MeshLink အသုံးပြုသူများကိုသာ ချိတ်ဆက်နိုင်သည်။ အခြား Bluetooth ပစ္စည်းများသည် Radar အတွက်သာဖြစ်သည်။"), 10f, ThemeHelper.gray))
+        addBottomNavigation(screen, "radar")
         setScreen(screen)
     }
 
@@ -1297,7 +1394,7 @@ class MainActivity : AppCompatActivity() {
             btPeers.any { it.isConnected } || reconnectScheduled) return
         if (adapter?.isEnabled != true) {
             val message = tr("Turn on Bluetooth to reconnect", "ပြန်ချိတ်ဆက်ရန် Bluetooth ဖွင့်ပါ")
-            if (currentScreen == "home") radarStatus?.text = message else status?.text = message
+            if (currentScreen == "home" || currentScreen == "radar") radarStatus?.text = message else status?.text = message
             return
         }
         if (reconnectAttempts >= 8) {
