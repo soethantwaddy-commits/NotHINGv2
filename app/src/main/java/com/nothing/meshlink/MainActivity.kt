@@ -1300,6 +1300,52 @@ class MainActivity : AppCompatActivity() {
                                     cornerRadius = dp(this@MainActivity, 14).toFloat()
                                 }
                                 maxWidth = dp(this@MainActivity, 270)
+                                if (mine && !item.deleted) {
+                                    setOnLongClickListener {
+                                        val actions = arrayOf(
+                                            tr("Edit message", "စာပြင်ရန်"),
+                                            tr("Delete message", "စာဖျက်ရန်")
+                                        )
+                                        AlertDialog.Builder(this@MainActivity)
+                                            .setItems(actions) { _, which ->
+                                                val repository = com.nothing.meshlink.data.remote.MeshLinkMessageRepository()
+                                                if (which == 0) {
+                                                    val editor = EditText(this@MainActivity).apply {
+                                                        setText(item.text)
+                                                        setSelection(text.length)
+                                                        setTextColor(ThemeHelper.textPrimary)
+                                                    }
+                                                    AlertDialog.Builder(this@MainActivity)
+                                                        .setTitle(tr("Edit message", "စာပြင်ရန်"))
+                                                        .setView(editor)
+                                                        .setNegativeButton(tr("Cancel", "မလုပ်တော့ပါ"), null)
+                                                        .setPositiveButton(tr("Save", "သိမ်းမည်")) { _, _ ->
+                                                            repository.editText(item.id, editor.text.toString()) { result ->
+                                                                runOnUiThread {
+                                                                    result.onFailure {
+                                                                        Toast.makeText(this@MainActivity, it.localizedMessage ?: tr("Edit failed.", "ပြင်ဆင်မရပါ။"), Toast.LENGTH_LONG).show()
+                                                                    }
+                                                                }
+                                                            }
+                                                        }.show()
+                                                } else if (which == 1) {
+                                                    AlertDialog.Builder(this@MainActivity)
+                                                        .setMessage(tr("Delete this message for both people?", "နှစ်ဖက်စလုံးအတွက် ဒီစာကို ဖျက်မလား။"))
+                                                        .setNegativeButton(tr("Cancel", "မလုပ်တော့ပါ"), null)
+                                                        .setPositiveButton(tr("Delete", "ဖျက်မည်")) { _, _ ->
+                                                            repository.softDelete(item.id) { result ->
+                                                                runOnUiThread {
+                                                                    result.onFailure {
+                                                                        Toast.makeText(this@MainActivity, it.localizedMessage ?: tr("Delete failed.", "ဖျက်မရပါ။"), Toast.LENGTH_LONG).show()
+                                                                    }
+                                                                }
+                                                            }
+                                                        }.show()
+                                                }
+                                            }.show()
+                                        true
+                                    }
+                                }
                             }
                             messageList.addView(LinearLayout(this).apply {
                                 orientation = LinearLayout.HORIZONTAL
