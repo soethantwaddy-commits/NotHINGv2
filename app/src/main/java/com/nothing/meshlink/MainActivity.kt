@@ -1179,7 +1179,7 @@ class MainActivity : AppCompatActivity() {
                             verificationId = id
                             waitingForCode = true
                             code.visibility = View.VISIBLE
-                            (screen.getChildAt(4) as? Button)?.text = tr("Verify and sign in", "အတည်ပြုပြီး အကောင့်ဝင်ရန်")
+                            (screen.getChildAt(5) as? Button)?.text = tr("Verify and sign in", "အတည်ပြုပြီး အကောင့်ဝင်ရန်")
                             feedback.text = tr("OTP sent. Enter the code from SMS.", "SMS မှ OTP ကုဒ်ကို ထည့်ပါ။")
                         }
                     })
