@@ -2379,13 +2379,12 @@ class MainActivity : AppCompatActivity() {
                         .setMessage(tr("Sign out of this MeshLink Internet account on this device?", "ဤဖုန်းရှိ MeshLink Internet အကောင့်မှ ထွက်မလား။"))
                         .setNegativeButton(tr("Cancel", "မလုပ်တော့ပါ"), null)
                         .setPositiveButton(tr("Sign out", "ထွက်မည်")) { _, _ ->
-                            com.nothing.meshlink.data.remote.MeshLinkPresenceRepository().setOnline(false) {
-                                com.nothing.meshlink.data.remote.MeshLinkAccountRepository().signOut()
-                                prefs.edit().remove("internet_username").remove("last_internet_peer_uid")
-                                    .remove("last_internet_peer_name").apply()
-                                Toast.makeText(this, tr("Signed out", "အကောင့်မှ ထွက်ပြီးပါပြီ"), Toast.LENGTH_SHORT).show()
-                                showSettings()
-                            }
+                            com.nothing.meshlink.data.remote.MeshLinkPresenceRepository().setOnline(false)
+                            com.nothing.meshlink.data.remote.MeshLinkAccountRepository().signOut()
+                            prefs.edit().remove("internet_username").remove("last_internet_peer_uid")
+                                .remove("last_internet_peer_name").apply()
+                            Toast.makeText(this, tr("Signed out", "အကောင့်မှ ထွက်ပြီးပါပြီ"), Toast.LENGTH_SHORT).show()
+                            showSettings()
                         }.show()
                 }, params(this, 44))
             }
