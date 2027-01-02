@@ -67,6 +67,8 @@ class MainActivity : AppCompatActivity() {
     private var radarUsers: LinearLayout? = null
     private var radarUserScroll: ScrollView? = null
     private var internetMessageListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var googleSignInFeedback: TextView? = null
+    private val googleSignInRequestCode = 7401
     @Volatile private var radarScanning = false
     private var connectedNearbyName: String? = null
     private val nearbyDevices = linkedMapOf<String, RadarDevice>()
@@ -1370,6 +1372,69 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun startGoogleSignIn(feedback: TextView?) {
+        if (!com.nothing.meshlink.data.remote.FirebaseRuntime.isConfigured(this)) {
+            feedback?.text = tr("Firebase is not configured.", "Firebase မချိတ်ဆက်ရသေးပါ။")
+            return
+        }
+        val resourceId = resources.getIdentifier("default_web_client_id", "string", packageName)
+        if (resourceId == 0) {
+            feedback?.text = tr(
+                "Google sign-in setup is incomplete. Add the Web OAuth client in Firebase/Google Cloud and rebuild.",
+                "Google Sign-In မပြည့်စုံသေးပါ။ Firebase/Google Cloud တွင် Web OAuth Client ထည့်ပြီး Build ပြန်လုပ်ပါ။"
+            )
+            return
+        }
+        try {
+            val webClientId = getString(resourceId)
+            val options = com.google.android.gms.auth.api.signin.GoogleSignInOptions.Builder(
+                com.google.android.gms.auth.api.signin.GoogleSignInOptions.DEFAULT_SIGN_IN
+            ).requestIdToken(webClientId).requestEmail().build()
+            googleSignInFeedback = feedback
+            val client = com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(this, options)
+            startActivityForResult(client.signInIntent, googleSignInRequestCode)
+        } catch (error: Exception) {
+            feedback?.text = error.localizedMessage ?: tr("Could not start Google Sign-In.", "Google Sign-In မစတင်နိုင်ပါ။")
+        }
+    }
+
+    @Deprecated("Google Sign-In activity result")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != googleSignInRequestCode) return
+        val feedback = googleSignInFeedback
+        try {
+            val account = com.google.android.gms.auth.api.signin.GoogleSignIn
+                .getSignedInAccountFromIntent(data)
+                .getResult(com.google.android.gms.common.api.ApiException::class.java)
+            val token = account.idToken
+            if (token.isNullOrBlank()) {
+                feedback?.text = tr("Google did not return an ID token. Check the Web OAuth client.", "Google ID Token မပေးပါ။ Web OAuth Client ကို စစ်ဆေးပါ။")
+                return
+            }
+            feedback?.text = tr("Signing in with Google…", "Google ဖြင့် အကောင့်ဝင်နေသည်…")
+            com.nothing.meshlink.data.remote.MeshLinkAccountRepository()
+                .signInWithGoogleIdToken(token) { result ->
+                    runOnUiThread {
+                        result.onSuccess {
+                            feedback?.text = tr("Google account verified.", "Google အကောင့် အတည်ပြုပြီးပါပြီ။")
+                            continueAfterInternetSignIn()
+                        }.onFailure { error ->
+                            feedback?.text = error.localizedMessage ?: tr("Google sign-in failed.", "Google အကောင့်ဝင်မရပါ။")
+                        }
+                    }
+                }
+        } catch (error: com.google.android.gms.common.api.ApiException) {
+            feedback?.text = if (error.statusCode == 12501) {
+                tr("Google sign-in cancelled.", "Google အကောင့်ဝင်ခြင်း ပယ်ဖျက်လိုက်သည်။")
+            } else {
+                error.localizedMessage ?: tr("Google sign-in failed. Check OAuth configuration.", "Google အကောင့်ဝင်မရပါ။ OAuth ဆက်တင်စစ်ဆေးပါ။")
+            }
+        } catch (error: Exception) {
+            feedback?.text = error.localizedMessage ?: tr("Google sign-in failed.", "Google အကောင့်ဝင်မရပါ။")
+        }
+    }
+
     fun showInternetAccount() {
         currentScreen = "internet_account"
         val screen = root(this)
@@ -1377,6 +1442,14 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
         })
         screen.addView(text(this, tr("Sign in with your phone number and a one-time SMS code.", "ဖုန်းနံပါတ်နှင့် SMS OTP ဖြင့် အကောင့်ဝင်ပါ။"), 12f, ThemeHelper.gray))
+        screen.addView(text(this, tr("Choose either sign-in method. Both use the same MeshLink profile system.", "အကောင့်ဝင်နည်းတစ်ခုကို ရွေးပါ။ နှစ်မျိုးလုံးတွင် MeshLink Profile စနစ်တူညီသည်။"), 12f, ThemeHelper.gray))
+        screen.addView(btn(this, tr("Continue with Google", "Google ဖြင့် ဆက်လက်ရန်")) {
+            startGoogleSignIn(feedback)
+        }, params(this, 48))
+        screen.addView(text(this, tr("OR", "သို့မဟုတ်"), 11f, ThemeHelper.gray).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(this@MainActivity, 6), 0, dp(this@MainActivity, 6))
+        })
         if (!com.nothing.meshlink.data.remote.FirebaseRuntime.isConfigured(this)) {
             screen.addView(text(this, tr(
                 "Firebase is not configured yet. Add the project owner's app/google-services.json, enable Phone Authentication in Firebase Console, then rebuild.",
@@ -1450,7 +1523,7 @@ class MainActivity : AppCompatActivity() {
                             verificationId = id
                             waitingForCode = true
                             code.visibility = View.VISIBLE
-                            (screen.getChildAt(5) as? Button)?.text = tr("Verify and sign in", "အတည်ပြုပြီး အကောင့်ဝင်ရန်")
+                            (screen.getChildAt(7) as? Button)?.text = tr("Verify and sign in", "အတည်ပြုပြီး အကောင့်ဝင်ရန်")
                             feedback.text = tr("OTP sent. Enter the code from SMS.", "SMS မှ OTP ကုဒ်ကို ထည့်ပါ။")
                         }
                     })
