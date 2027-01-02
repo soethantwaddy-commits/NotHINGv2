@@ -1373,6 +1373,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startGoogleSignIn(feedback: TextView?) {
+        feedback?.text = tr("Opening Google Sign-In…", "Google Sign-In ဖွင့်နေသည်…")
         if (!com.nothing.meshlink.data.remote.FirebaseRuntime.isConfigured(this)) {
             feedback?.text = tr("Firebase is not configured.", "Firebase မချိတ်ဆက်ရသေးပါ။")
             return
@@ -1442,6 +1443,7 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
         })
         val feedback = text(this, "", 11f, ThemeHelper.gray)
+        screen.addView(feedback, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(this@MainActivity, 8) })
         screen.addView(text(this, tr("Sign in with your phone number and a one-time SMS code.", "ဖုန်းနံပါတ်နှင့် SMS OTP ဖြင့် အကောင့်ဝင်ပါ။"), 12f, ThemeHelper.gray))
         screen.addView(text(this, tr("Choose either sign-in method. Both use the same MeshLink profile system.", "အကောင့်ဝင်နည်းတစ်ခုကို ရွေးပါ။ နှစ်မျိုးလုံးတွင် MeshLink Profile စနစ်တူညီသည်။"), 12f, ThemeHelper.gray))
         screen.addView(btn(this, tr("Continue with Google", "Google ဖြင့် ဆက်လက်ရန်")) {
