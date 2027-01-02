@@ -78,5 +78,47 @@ class MeshLinkAccountRepository(
             .addOnFailureListener { onComplete(Result.failure(it)) }
     }
 
+
+    data class PublicUser(
+        val uid: String,
+        val username: String,
+        val displayName: String,
+        val bio: String,
+        val online: Boolean
+    )
+
+    /** Looks up one exact public username without listing the user directory. */
+    fun findByUsername(input: String, onComplete: (Result<PublicUser>) -> Unit) {
+        val username = input.trim().removePrefix("@").lowercase()
+        if (!username.matches(Regex("[a-z0-9_]{3,24}"))) {
+            onComplete(Result.failure(IllegalArgumentException("Enter a valid username (3–24 letters, numbers or _).")))
+            return
+        }
+        db.collection("usernames").document(username).get()
+            .addOnSuccessListener { usernameDoc ->
+                val uid = usernameDoc.getString("uid")
+                if (uid.isNullOrBlank()) {
+                    onComplete(Result.failure(NoSuchElementException("MeshLink username not found.")))
+                } else {
+                    db.collection("users").document(uid).get()
+                        .addOnSuccessListener { profile ->
+                            if (!profile.exists()) {
+                                onComplete(Result.failure(NoSuchElementException("MeshLink profile is unavailable.")))
+                            } else {
+                                onComplete(Result.success(PublicUser(
+                                    uid = uid,
+                                    username = username,
+                                    displayName = profile.getString("displayName").orEmpty(),
+                                    bio = profile.getString("bio").orEmpty(),
+                                    online = profile.getBoolean("online") == true
+                                )))
+                            }
+                        }
+                        .addOnFailureListener { onComplete(Result.failure(it)) }
+                }
+            }
+            .addOnFailureListener { onComplete(Result.failure(it)) }
+    }
+
     fun signOut() = auth.signOut()
 }
