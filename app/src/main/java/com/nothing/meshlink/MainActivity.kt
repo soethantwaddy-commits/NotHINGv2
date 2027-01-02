@@ -340,6 +340,9 @@ class MainActivity : AppCompatActivity() {
             "about" -> showAbout()
             "permission_setup" -> showPermissionSetup()
             "welcome" -> showWelcome()
+            "contacts" -> showContacts()
+            "radar" -> showRadar()
+            "internet_account" -> showInternetAccount()
             else -> showDashboard()
         }
     }
@@ -1100,6 +1103,111 @@ class MainActivity : AppCompatActivity() {
         setScreen(screen)
     }
 
+    fun showInternetAccount() {
+        currentScreen = "internet_account"
+        val screen = root(this)
+        screen.addView(text(this, tr("Internet account", "Internet အကောင့်"), 24f, ThemeHelper.textPrimary).apply {
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        screen.addView(text(this, tr("Sign in with your phone number and a one-time SMS code.", "ဖုန်းနံပါတ်နှင့် SMS OTP ဖြင့် အကောင့်ဝင်ပါ။"), 12f, ThemeHelper.gray))
+        if (!com.nothing.meshlink.data.remote.FirebaseRuntime.isConfigured(this)) {
+            screen.addView(text(this, tr(
+                "Firebase is not configured yet. Add the project owner's app/google-services.json, enable Phone Authentication in Firebase Console, then rebuild.",
+                "Firebase မချိတ်ဆက်ရသေးပါ။ ပိုင်ရှင်၏ app/google-services.json ထည့်ပြီး Firebase Console တွင် Phone Authentication ဖွင့်ကာ Build ပြန်လုပ်ပါ။"
+            ), 13f, ThemeHelper.textPrimary).apply {
+                setPadding(0, dp(this@MainActivity, 18), 0, dp(this@MainActivity, 12))
+            })
+            screen.addView(btn(this, tr("Back to Home", "ပင်မသို့ပြန်ရန်")) { showDashboard() }, params(this, 46))
+            screen.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
+            addBottomNavigation(screen, "settings")
+            setScreen(screen)
+            return
+        }
+        val phone = EditText(this).apply {
+            hint = tr("Phone number (+95…)", "ဖုန်းနံပါတ် (+95…) ")
+            inputType = android.text.InputType.TYPE_CLASS_PHONE
+            setTextColor(ThemeHelper.textPrimary)
+            setHintTextColor(ThemeHelper.gray)
+            background = GradientDrawable().apply {
+                setColor(ThemeHelper.panel)
+                cornerRadius = dp(this@MainActivity, 12).toFloat()
+                setStroke(dp(this@MainActivity, 1), ThemeHelper.border)
+            }
+            setPadding(dp(this@MainActivity, 12), 0, dp(this@MainActivity, 12), 0)
+        }
+        val code = EditText(this).apply {
+            hint = tr("SMS verification code", "SMS အတည်ပြုကုဒ်")
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setSingleLine(true)
+            visibility = View.GONE
+            setTextColor(ThemeHelper.textPrimary)
+            setHintTextColor(ThemeHelper.gray)
+            background = GradientDrawable().apply {
+                setColor(ThemeHelper.panel)
+                cornerRadius = dp(this@MainActivity, 12).toFloat()
+                setStroke(dp(this@MainActivity, 1), ThemeHelper.border)
+            }
+            setPadding(dp(this@MainActivity, 12), 0, dp(this@MainActivity, 12), 0)
+        }
+        val feedback = text(this, "", 11f, ThemeHelper.gray)
+        var verificationId: String? = null
+        var waitingForCode = false
+        screen.addView(phone, LinearLayout.LayoutParams(-1, dp(this, 48)).apply { topMargin = dp(this@MainActivity, 20) })
+        screen.addView(code, LinearLayout.LayoutParams(-1, dp(this, 48)).apply { topMargin = dp(this@MainActivity, 8) })
+        screen.addView(feedback, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(this@MainActivity, 8) })
+        screen.addView(btn(this, tr("Send OTP", "OTP ပို့ရန်")) {
+            val repo = com.nothing.meshlink.data.remote.MeshLinkAccountRepository()
+            if (!waitingForCode) {
+                val number = phone.text.toString().trim()
+                try {
+                    repo.requestPhoneOtp(this, number, object : com.google.firebase.auth.PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
+                        override fun onVerificationCompleted(credential: com.google.firebase.auth.PhoneAuthCredential) {
+                            com.google.firebase.auth.FirebaseAuth.getInstance().signInWithCredential(credential)
+                                .addOnSuccessListener {
+                                    runOnUiThread {
+                                        feedback.text = tr("Phone verified. Signed in.", "ဖုန်းအတည်ပြုပြီး အကောင့်ဝင်ပြီးပါပြီ။")
+                                        showDashboard()
+                                    }
+                                }.addOnFailureListener { error ->
+                                    runOnUiThread { feedback.text = error.localizedMessage ?: "Sign-in failed" }
+                                }
+                        }
+                        override fun onVerificationFailed(error: com.google.firebase.FirebaseException) {
+                            feedback.text = error.localizedMessage ?: tr("OTP request failed", "OTP တောင်းဆိုမှု မအောင်မြင်ပါ")
+                        }
+                        override fun onCodeSent(id: String, token: com.google.firebase.auth.PhoneAuthProvider.ForceResendingToken) {
+                            verificationId = id
+                            waitingForCode = true
+                            code.visibility = View.VISIBLE
+                            (screen.getChildAt(4) as? Button)?.text = tr("Verify and sign in", "အတည်ပြုပြီး အကောင့်ဝင်ရန်")
+                            feedback.text = tr("OTP sent. Enter the code from SMS.", "SMS မှ OTP ကုဒ်ကို ထည့်ပါ။")
+                        }
+                    })
+                    feedback.text = tr("Requesting OTP…", "OTP တောင်းနေသည်…")
+                } catch (error: Exception) {
+                    feedback.text = error.localizedMessage ?: tr("Check the phone number", "ဖုန်းနံပါတ် စစ်ဆေးပါ")
+                }
+            } else {
+                val id = verificationId
+                if (id.isNullOrBlank() || code.text.isNullOrBlank()) {
+                    feedback.text = tr("Enter the SMS code first.", "SMS ကုဒ်ကို အရင်ထည့်ပါ။")
+                } else {
+                    val credential = com.google.firebase.auth.PhoneAuthProvider.getCredential(id, code.text.toString().trim())
+                    com.google.firebase.auth.FirebaseAuth.getInstance().signInWithCredential(credential)
+                        .addOnSuccessListener {
+                            feedback.text = tr("Signed in successfully.", "အကောင့်ဝင်ပြီးပါပြီ။")
+                            showDashboard()
+                        }.addOnFailureListener { error ->
+                            feedback.text = error.localizedMessage ?: tr("OTP verification failed", "OTP အတည်ပြုမှု မအောင်မြင်ပါ")
+                        }
+                }
+            }
+        }, params(this, 46))
+        screen.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
+        addBottomNavigation(screen, "settings")
+        setScreen(screen)
+    }
+
     fun showContacts() {
         currentScreen = "contacts"
         val screen = root(this)
@@ -1163,13 +1271,15 @@ class MainActivity : AppCompatActivity() {
             }
         }
         screen.addView(radarView, LinearLayout.LayoutParams(-1, 0, 1f))
-        radarUsers = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        radarUserScroll = ScrollView(this).apply {
-            addView(radarUsers)
+        val userList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        radarUsers = userList
+        val userScroll = ScrollView(this).apply {
+            addView(userList)
             visibility = if (nearbyDevices.isEmpty()) View.GONE else View.VISIBLE
         }
+        radarUserScroll = userScroll
         renderNearbyUsers()
-        screen.addView(radarUserScroll, LinearLayout.LayoutParams(-1, dp(this, 116)))
+        screen.addView(userScroll, LinearLayout.LayoutParams(-1, dp(this, 116)))
         screen.addView(text(this, tr("MeshLink users can connect. Other Bluetooth devices are Radar-only.", "MeshLink အသုံးပြုသူများကိုသာ ချိတ်ဆက်နိုင်သည်။ အခြား Bluetooth ပစ္စည်းများသည် Radar အတွက်သာဖြစ်သည်။"), 10f, ThemeHelper.gray))
         addBottomNavigation(screen, "radar")
         setScreen(screen)
