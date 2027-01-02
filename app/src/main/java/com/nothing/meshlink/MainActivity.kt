@@ -2357,7 +2357,42 @@ class MainActivity : AppCompatActivity() {
     fun showAccountSettings() {
         currentScreen = "settings_account"
         settingsSubpage("Account & Privacy", "အကောင့်နှင့် ကိုယ်ရေးလုံခြုံမှု") { content ->
-            content.addView(text(this, tr("Local profile • No online account required", "ဖုန်းထဲတွင်သာ သိမ်းဆည်းထားသော Profile"), 12f, ThemeHelper.gray))
+            val internetUser = if (com.nothing.meshlink.data.remote.FirebaseRuntime.isConfigured(this))
+                com.google.firebase.auth.FirebaseAuth.getInstance().currentUser else null
+            content.addView(text(this, tr("INTERNET ACCOUNT", "INTERNET အကောင့်"), 10f, ThemeHelper.gray).apply {
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(0, dp(this@MainActivity, 8), 0, dp(this@MainActivity, 4))
+            })
+            if (internetUser == null) {
+                content.addView(text(this, tr("Not signed in", "အကောင့်မဝင်ရသေးပါ"), 13f, ThemeHelper.textPrimary))
+                content.addView(btn(this, tr("Sign in / Create Internet account", "Internet အကောင့်ဝင်ရန် / ဖန်တီးရန်")) {
+                    showInternetAccount()
+                }, params(this, 46))
+            } else {
+                content.addView(text(this, prefs.getString("internet_username", null)?.let { "@$it" }
+                    ?: internetUser.phoneNumber.orEmpty(), 14f, ThemeHelper.textPrimary))
+                content.addView(btn(this, tr("Manage Internet profile", "Internet Profile စီမံရန်")) {
+                    continueAfterInternetSignIn()
+                }, params(this, 44))
+                content.addView(btn(this, tr("Sign out of Internet account", "Internet အကောင့်မှ ထွက်ရန်")) {
+                    AlertDialog.Builder(this)
+                        .setMessage(tr("Sign out of this MeshLink Internet account on this device?", "ဤဖုန်းရှိ MeshLink Internet အကောင့်မှ ထွက်မလား။"))
+                        .setNegativeButton(tr("Cancel", "မလုပ်တော့ပါ"), null)
+                        .setPositiveButton(tr("Sign out", "ထွက်မည်")) { _, _ ->
+                            com.nothing.meshlink.data.remote.MeshLinkPresenceRepository().setOnline(false) {
+                                com.nothing.meshlink.data.remote.MeshLinkAccountRepository().signOut()
+                                prefs.edit().remove("internet_username").remove("last_internet_peer_uid")
+                                    .remove("last_internet_peer_name").apply()
+                                Toast.makeText(this, tr("Signed out", "အကောင့်မှ ထွက်ပြီးပါပြီ"), Toast.LENGTH_SHORT).show()
+                                showSettings()
+                            }
+                        }.show()
+                }, params(this, 44))
+            }
+            content.addView(text(this, tr("LOCAL DEVICE PROFILE", "ဖုန်းတွင်း Profile"), 10f, ThemeHelper.gray).apply {
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(0, dp(this@MainActivity, 14), 0, dp(this@MainActivity, 4))
+            })
             content.addView(text(this, tr("User ID", "အသုံးပြုသူ ID"), 11f, ThemeHelper.gray).apply {
                 gravity = Gravity.START
                 setPadding(0, dp(this@MainActivity, 12), 0, dp(this@MainActivity, 4))
