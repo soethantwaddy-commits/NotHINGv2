@@ -346,6 +346,8 @@ class MainActivity : AppCompatActivity() {
             "contacts" -> showContacts()
             "radar" -> showRadar()
             "internet_account" -> showInternetAccount()
+            "internet_profile" -> showInternetProfileSetup()
+            "internet_chat" -> showDashboard()
             else -> showDashboard()
         }
     }
@@ -1110,6 +1112,28 @@ class MainActivity : AppCompatActivity() {
         setScreen(screen)
     }
 
+    private fun continueAfterInternetSignIn() {
+        val repository = com.nothing.meshlink.data.remote.MeshLinkAccountRepository()
+        repository.loadCurrentProfile { result ->
+            runOnUiThread {
+                result.onSuccess { profile ->
+                    if (profile == null) {
+                        showInternetProfileSetup()
+                    } else {
+                        prefs.edit()
+                            .putString("internet_username", profile.username)
+                            .putString("profile_display_name", profile.displayName)
+                            .putString("profile_bio", profile.bio)
+                            .apply()
+                        showDashboard()
+                    }
+                }.onFailure { error ->
+                    Toast.makeText(this, error.localizedMessage ?: tr("Could not load your account.", "အကောင့်အချက်အလက် မဖွင့်နိုင်ပါ။"), Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     fun showInternetProfileSetup() {
         currentScreen = "internet_profile"
         val screen = root(this)
@@ -1296,10 +1320,14 @@ class MainActivity : AppCompatActivity() {
             ), 13f, ThemeHelper.textPrimary).apply {
                 setPadding(0, dp(this@MainActivity, 18), 0, dp(this@MainActivity, 12))
             })
-            screen.addView(btn(this, tr("Back to Home", "ပင်မသို့ပြန်ရန်")) { showInternetProfileSetup() }, params(this, 46))
+            screen.addView(btn(this, tr("Back to Home", "ပင်မသို့ပြန်ရန်")) { continueAfterInternetSignIn() }, params(this, 46))
             screen.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
             addBottomNavigation(screen, "settings")
             setScreen(screen)
+            return
+        }
+        if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null) {
+            continueAfterInternetSignIn()
             return
         }
         val phone = EditText(this).apply {
@@ -1345,7 +1373,7 @@ class MainActivity : AppCompatActivity() {
                                 .addOnSuccessListener {
                                     runOnUiThread {
                                         feedback.text = tr("Phone verified. Signed in.", "ဖုန်းအတည်ပြုပြီး အကောင့်ဝင်ပြီးပါပြီ။")
-                                        showInternetProfileSetup()
+                                        continueAfterInternetSignIn()
                                     }
                                 }.addOnFailureListener { error ->
                                     runOnUiThread { feedback.text = error.localizedMessage ?: "Sign-in failed" }
@@ -1375,7 +1403,7 @@ class MainActivity : AppCompatActivity() {
                     com.google.firebase.auth.FirebaseAuth.getInstance().signInWithCredential(credential)
                         .addOnSuccessListener {
                             feedback.text = tr("Signed in successfully.", "အကောင့်ဝင်ပြီးပါပြီ။")
-                            showInternetProfileSetup()
+                            continueAfterInternetSignIn()
                         }.addOnFailureListener { error ->
                             feedback.text = error.localizedMessage ?: tr("OTP verification failed", "OTP အတည်ပြုမှု မအောင်မြင်ပါ")
                         }
