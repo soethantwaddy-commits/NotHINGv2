@@ -56,6 +56,9 @@ object MeshHelper {
     }
 
     @Synchronized
+    fun hasSeen(id: String): Boolean = id.isNotBlank() && seen.contains(id)
+
+    @Synchronized
     fun fresh(id: String): Boolean {
         if (id.isBlank() || seen.contains(id)) return false
         seen.add(id)
