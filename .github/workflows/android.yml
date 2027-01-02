@@ -46,6 +46,20 @@ jobs:
       - name: Build APK
         run: gradle assembleDebug
 
+      - name: Verify Google OAuth client resource
+        run: |
+          RESOURCE="app/build/generated/res/google-services/debug/values/values.xml"
+          if [ ! -f "$RESOURCE" ]; then
+            echo "Google Services generated resources are missing."
+            exit 1
+          fi
+          if grep -q 'name="default_web_client_id"' "$RESOURCE"; then
+            echo "Google Web OAuth client ID is configured."
+          else
+            echo "Google Web OAuth client ID is missing from google-services.json."
+            exit 1
+          fi
+
       - name: Print Android signing fingerprints
         run: gradle signingReport
 
