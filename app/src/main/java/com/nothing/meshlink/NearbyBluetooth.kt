@@ -14,13 +14,16 @@ import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.ParcelUuid
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 class NearbyBluetooth(
     context: Context,
-    private val onFound: (BluetoothDevice, Int) -> Unit,
+    private val onFound: (BluetoothDevice, Int, Boolean) -> Unit,
     private val onStatus: (String) -> Unit
 ) {
     companion object {
@@ -47,8 +50,9 @@ class NearbyBluetooth(
             val device = result.device ?: return
             val address = try { device.address } catch (_: SecurityException) { return }
             val now = System.currentTimeMillis()
-            val previous = seen.put(address, now)
-            if (previous == null || now - previous > 2500L) onFound(device, result.rssi)
+            seen[address] = now
+            val isMeshLink = result.scanRecord?.serviceUuids?.any { it.uuid == SERVICE_UUID } == true
+            onFound(device, result.rssi, isMeshLink)
         }
         override fun onScanFailed(errorCode: Int) {
             onStatus("Radar scan failed ($errorCode)")
@@ -79,20 +83,45 @@ class NearbyBluetooth(
         }
     }
 
+    private val classicReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != BluetoothDevice.ACTION_FOUND) return
+            @Suppress("DEPRECATION")
+            val device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE) as? BluetoothDevice ?: return
+            val rssi = intent.getShortExtra(BluetoothDevice.EXTRA_RSSI, Short.MIN_VALUE).toInt()
+            val address = try { device.address } catch (_: SecurityException) { return }
+            seen[address] = System.currentTimeMillis()
+            onFound(device, rssi, false)
+        }
+    }
+    private var receiverRegistered = false
+
     @SuppressLint("MissingPermission")
     fun startScan() {
         try {
             val a = adapter ?: run { onStatus("Bluetooth unavailable"); return }
             if (!a.isEnabled) { onStatus("Turn on Bluetooth to scan"); return }
-            scanner = a.bluetoothLeScanner
-            val activeScanner = scanner ?: run { onStatus("BLE scanning unavailable"); return }
             seen.clear()
-            val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(SERVICE_UUID)).build()
+            scanner = a.bluetoothLeScanner
             val settings = ScanSettings.Builder()
                 .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
                 .build()
-            activeScanner.startScan(listOf(filter), settings, scanCallback)
-            onStatus("Searching for NotHING users…")
+            scanner?.startScan(null, settings, scanCallback)
+                ?: run { onStatus("BLE scanning unavailable"); return }
+
+            if (!receiverRegistered) {
+                val filter = IntentFilter(BluetoothDevice.ACTION_FOUND)
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    context.registerReceiver(classicReceiver, filter, Context.RECEIVER_EXPORTED)
+                } else {
+                    @Suppress("DEPRECATION")
+                    context.registerReceiver(classicReceiver, filter)
+                }
+                receiverRegistered = true
+            }
+            a.cancelDiscovery()
+            a.startDiscovery()
+            onStatus("Searching nearby Bluetooth devices…")
         } catch (e: SecurityException) {
             onStatus("Bluetooth permission required")
         } catch (e: Exception) {
@@ -104,6 +133,11 @@ class NearbyBluetooth(
     fun stopScan() {
         try { scanner?.stopScan(scanCallback) } catch (_: Exception) {}
         scanner = null
+        try { adapter?.cancelDiscovery() } catch (_: Exception) {}
+        if (receiverRegistered) {
+            try { context.unregisterReceiver(classicReceiver) } catch (_: Exception) {}
+            receiverRegistered = false
+        }
     }
 
     @SuppressLint("MissingPermission")
