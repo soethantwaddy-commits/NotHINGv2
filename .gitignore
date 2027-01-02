@@ -1,0 +1,13 @@
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+*.iml
+
+# Firebase project-specific configuration (keep out of source control)
+app/google-services.json
+**/google-services.json
+
+# Local signing material
+*.jks
+*.keystore
