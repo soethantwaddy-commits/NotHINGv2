@@ -3,6 +3,13 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Keep CI buildable before the project owner supplies their private config.
+// When app/google-services.json is present locally, the plugin generates the
+// Firebase resources required by the Android SDK.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.nothing.meshlink"
     compileSdk = 35
