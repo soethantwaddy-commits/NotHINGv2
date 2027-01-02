@@ -1996,12 +1996,10 @@ class MainActivity : AppCompatActivity() {
             }.show()
     }
 
-    fun showRadar() = showDashboard()
     fun addRadar(n: String, a: String, t: String) {
         // Legacy callback retained; Home now uses NotHING-only BLE discovery.
     }
 
-    fun showContacts() { currentScreen = "contacts"; val r = root(this); r.addView(text(this, "Contacts", 24f, ThemeHelper.mint)); val saved = prefs.getStringSet("contacts", emptySet())?.toList() ?: emptyList(); r.addView(text(this, if (saved.isEmpty()) "No contacts" else saved.joinToString("\n• ", prefix = "• "), 15f)); r.addView(btn(this, "Add") { val e = EditText(this); e.setTextColor(ThemeHelper.textPrimary); AlertDialog.Builder(this).setTitle("Add").setView(e).setPositiveButton("OK") { _, _ -> val s = prefs.getStringSet("contacts", emptySet())?.toMutableSet() ?: mutableSetOf(); s.add(e.text.toString()); prefs.edit().putStringSet("contacts", s).apply(); showContacts() }.show() }, params(this, 44)); r.addView(btn(this, getString(R.string.back_menu)) { showMainMenu() }, params(this, 44)); setScreen(r) }
     private fun addSettingsSwitch(
         target: LinearLayout,
         label: String,
