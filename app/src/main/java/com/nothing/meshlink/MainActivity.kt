@@ -66,6 +66,7 @@ class MainActivity : AppCompatActivity() {
     private var radarView: RadarView? = null
     private var radarUsers: LinearLayout? = null
     private var radarUserScroll: ScrollView? = null
+    private var internetMessageListener: com.google.firebase.firestore.ListenerRegistration? = null
     @Volatile private var radarScanning = false
     private var connectedNearbyName: String? = null
     private val nearbyDevices = linkedMapOf<String, RadarDevice>()
@@ -322,6 +323,8 @@ class MainActivity : AppCompatActivity() {
         try { btSocket?.close() } catch (_: Exception) {}
         try { serverSocket?.close() } catch (_: Exception) {}
         packetExecutor.shutdown()
+        internetMessageListener?.remove()
+        internetMessageListener = null
         try { sound.release() } catch (_: Exception) {}
         super.onDestroy()
     }
@@ -384,6 +387,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun setScreen(v: View) {
+        if (currentScreen != "internet_chat") {
+            internetMessageListener?.remove()
+            internetMessageListener = null
+        }
         v.alpha = 0f
         v.translationY = dp(this, 8).toFloat()
         setContentView(v)
@@ -1165,6 +1172,116 @@ class MainActivity : AppCompatActivity() {
         setScreen(screen)
     }
 
+    fun showInternetChat(peerUid: String, peerName: String) {
+        if (!com.nothing.meshlink.data.remote.FirebaseRuntime.isConfigured(this) ||
+            com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null) {
+            showInternetAccount()
+            return
+        }
+        currentScreen = "internet_chat"
+        internetMessageListener?.remove()
+        val screen = root(this)
+        screen.addView(text(this, peerName, 22f, ThemeHelper.textPrimary).apply {
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        val connection = text(this, tr("Internet • End-to-end encryption not yet enabled", "Internet • End-to-end Encryption မဖွင့်ရသေးပါ"), 11f, ThemeHelper.gray)
+        screen.addView(connection)
+        val messageList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(this@MainActivity, 2), dp(this@MainActivity, 10), dp(this@MainActivity, 2), dp(this@MainActivity, 10))
+        }
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(messageList) }
+        screen.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val inputBox = EditText(this).apply {
+            hint = tr("Write a message…", "စာရိုက်ပါ…")
+            textSize = 15f
+            maxLines = 4
+            setTextColor(ThemeHelper.textPrimary)
+            setHintTextColor(ThemeHelper.gray)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            background = GradientDrawable().apply {
+                setColor(ThemeHelper.panel)
+                cornerRadius = dp(this@MainActivity, 14).toFloat()
+                setStroke(dp(this@MainActivity, 1), ThemeHelper.border)
+            }
+            setPadding(dp(this@MainActivity, 12), dp(this@MainActivity, 8), dp(this@MainActivity, 12), dp(this@MainActivity, 8))
+        }
+        val feedback = text(this, "", 10f, ThemeHelper.gray)
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        row.addView(inputBox, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(this@MainActivity, 6) })
+        row.addView(Button(this).apply {
+            text = "➤"
+            textSize = 18f
+            isAllCaps = false
+            setTextColor(ThemeHelper.dark)
+            background = GradientDrawable().apply { setColor(ThemeHelper.mint); cornerRadius = dp(this@MainActivity, 14).toFloat() }
+            setOnClickListener {
+                val body = inputBox.text.toString().trim()
+                if (body.isNotEmpty()) {
+                    isEnabled = false
+                    com.nothing.meshlink.data.remote.MeshLinkMessageRepository().sendText(peerUid, body) { sent ->
+                        runOnUiThread {
+                            isEnabled = true
+                            sent.onSuccess {
+                                inputBox.text.clear()
+                                feedback.text = tr("Sent", "ပို့ပြီးပါပြီ")
+                            }.onFailure { error ->
+                                feedback.text = error.localizedMessage ?: tr("Message failed to send.", "စာမပို့နိုင်ပါ။")
+                            }
+                        }
+                    }
+                }
+            }
+        }, LinearLayout.LayoutParams(dp(this, 48), dp(this, 48)))
+        screen.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(this@MainActivity, 8) })
+        screen.addView(feedback)
+        addBottomNavigation(screen, "chats")
+        setScreen(screen)
+        internetMessageListener = try {
+            com.nothing.meshlink.data.remote.MeshLinkMessageRepository().observeConversation(
+                peerUid,
+                { items ->
+                    runOnUiThread {
+                        if (currentScreen != "internet_chat") return@runOnUiThread
+                        messageList.removeAllViews()
+                        val myUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+                        items.forEach { item ->
+                            val mine = item.senderUid == myUid
+                            val bubble = TextView(this).apply {
+                                text = if (item.deleted) tr("Message deleted", "စာကို ဖျက်ပြီးပါပြီ") else item.text +
+                                    if (mine) "\n" + item.status else ""
+                                textSize = 14f
+                                setTextColor(if (mine) ThemeHelper.dark else ThemeHelper.textPrimary)
+                                setPadding(dp(this@MainActivity, 12), dp(this@MainActivity, 8), dp(this@MainActivity, 12), dp(this@MainActivity, 8))
+                                background = GradientDrawable().apply {
+                                    setColor(if (mine) ThemeHelper.mint else ThemeHelper.panel)
+                                    cornerRadius = dp(this@MainActivity, 14).toFloat()
+                                }
+                                maxWidth = dp(this@MainActivity, 270)
+                            }
+                            messageList.addView(LinearLayout(this).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = if (mine) Gravity.END else Gravity.START
+                                setPadding(0, dp(this@MainActivity, 3), 0, dp(this@MainActivity, 3))
+                                addView(bubble)
+                            })
+                            if (!mine && item.status == "sent") {
+                                com.nothing.meshlink.data.remote.MeshLinkMessageRepository().markDelivered(item.id) {}
+                            } else if (!mine && item.status == "delivered") {
+                                com.nothing.meshlink.data.remote.MeshLinkMessageRepository().markRead(item.id) {}
+                            }
+                        }
+                        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+                    }
+                },
+                { error -> runOnUiThread { feedback.text = error.localizedMessage ?: tr("Could not load messages.", "စာများ မဖွင့်နိုင်ပါ။") } }
+            )
+        } catch (error: Exception) {
+            feedback.text = error.localizedMessage ?: tr("Internet chat unavailable.", "Internet Chat မရနိုင်ပါ။")
+            null
+        }
+    }
+
     fun showInternetAccount() {
         currentScreen = "internet_account"
         val screen = root(this)
@@ -1292,20 +1409,50 @@ class MainActivity : AppCompatActivity() {
         screen.addView(search, LinearLayout.LayoutParams(-1, dp(this, 48)).apply {
             topMargin = dp(this@MainActivity, 16)
         })
-        val result = text(this, tr("Sign in to search MeshLink users.", "MeshLink အသုံးပြုသူများကို ရှာရန် အကောင့်ဝင်ပါ။"), 12f, ThemeHelper.gray)
-        screen.addView(result, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(this@MainActivity, 12) })
+        val result = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        result.addView(text(this, tr("Search a username to start an Internet chat.", "Internet Chat စတင်ရန် Username ရှာပါ။"), 12f, ThemeHelper.gray))
+        screen.addView(result, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+            topMargin = dp(this@MainActivity, 12)
+        })
         screen.addView(btn(this, tr("Search", "ရှာရန်")) {
             if (!com.nothing.meshlink.data.remote.FirebaseRuntime.isConfigured(this)) {
-                result.text = tr("Firebase setup is required before username search can run.", "Username ရှာဖွေရန် Firebase ချိတ်ဆက်မှု လိုအပ်သည်။")
-            } else {
-                result.text = tr("Sign in with your phone number before searching.", "ရှာဖွေရန် Phone Number ဖြင့် အရင်အကောင့်ဝင်ပါ။")
+                result.removeAllViews()
+                result.addView(text(this, tr("Firebase configuration is required.", "Firebase ချိတ်ဆက်မှု လိုအပ်သည်။"), 12f, ThemeHelper.gray))
+            } else if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null) {
                 showInternetAccount()
+            } else {
+                val username = search.text.toString().trim()
+                result.removeAllViews()
+                result.addView(text(this, tr("Searching…", "ရှာဖွေနေသည်…"), 12f, ThemeHelper.gray))
+                com.nothing.meshlink.data.remote.MeshLinkAccountRepository().findByUsername(username) { lookup ->
+                    runOnUiThread {
+                        result.removeAllViews()
+                        lookup.onSuccess { user ->
+                            if (user.uid == com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid) {
+                                result.addView(text(this, tr("This is your own account.", "ဤအကောင့်သည် သင့်ကိုယ်ပိုင်အကောင့်ဖြစ်သည်။"), 12f, ThemeHelper.gray))
+                            } else {
+                                result.addView(text(this, user.displayName.ifBlank { user.username }, 18f, ThemeHelper.textPrimary).apply {
+                                    typeface = Typeface.DEFAULT_BOLD
+                                })
+                                result.addView(text(this, "@${user.username} • " +
+                                    if (user.online) tr("Online", "အွန်လိုင်း") else tr("Offline", "အော့ဖ်လိုင်း"),
+                                    12f, ThemeHelper.gray))
+                                if (user.bio.isNotBlank()) result.addView(text(this, user.bio, 12f, ThemeHelper.gray))
+                                result.addView(btn(this, tr("Message", "စာပို့ရန်")) {
+                                    showInternetChat(user.uid, user.displayName.ifBlank { "@${user.username}" })
+                                }, params(this, 46))
+                            }
+                        }.onFailure { error ->
+                            result.addView(text(this, error.localizedMessage ?: tr("User not found.", "အသုံးပြုသူ မတွေ့ပါ။"), 12f, ThemeHelper.gray))
+                        }
+                    }
+                }
             }
         }, params(this, 44))
-        screen.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
         addBottomNavigation(screen, "contacts")
         setScreen(screen)
     }
+
 
     fun showRadar() {
         currentScreen = "radar"
