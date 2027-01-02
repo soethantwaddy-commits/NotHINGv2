@@ -35,7 +35,7 @@ class BluetoothConnectionService : Service() {
                 val isMyanmar = getSharedPreferences("nothing_prefs", Context.MODE_PRIVATE)
                     .getString("app_lang", "en-GB") == "my"
                 val openChat = Intent(this, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    this.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                     putExtra("open_chat", true)
                 }
                 val pendingIntent = PendingIntent.getActivity(
