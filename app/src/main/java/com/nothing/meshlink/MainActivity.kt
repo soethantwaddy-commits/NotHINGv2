@@ -1441,6 +1441,7 @@ class MainActivity : AppCompatActivity() {
         screen.addView(text(this, tr("Internet account", "Internet အကောင့်"), 24f, ThemeHelper.textPrimary).apply {
             typeface = Typeface.DEFAULT_BOLD
         })
+        val feedback = text(this, "", 11f, ThemeHelper.gray)
         screen.addView(text(this, tr("Sign in with your phone number and a one-time SMS code.", "ဖုန်းနံပါတ်နှင့် SMS OTP ဖြင့် အကောင့်ဝင်ပါ။"), 12f, ThemeHelper.gray))
         screen.addView(text(this, tr("Choose either sign-in method. Both use the same MeshLink profile system.", "အကောင့်ဝင်နည်းတစ်ခုကို ရွေးပါ။ နှစ်မျိုးလုံးတွင် MeshLink Profile စနစ်တူညီသည်။"), 12f, ThemeHelper.gray))
         screen.addView(btn(this, tr("Continue with Google", "Google ဖြင့် ဆက်လက်ရန်")) {
@@ -1493,7 +1494,7 @@ class MainActivity : AppCompatActivity() {
             }
             setPadding(dp(this@MainActivity, 12), 0, dp(this@MainActivity, 12), 0)
         }
-        val feedback = text(this, "", 11f, ThemeHelper.gray)
+
         var verificationId: String? = null
         var waitingForCode = false
         screen.addView(phone, LinearLayout.LayoutParams(-1, dp(this, 48)).apply { topMargin = dp(this@MainActivity, 20) })
@@ -1523,7 +1524,7 @@ class MainActivity : AppCompatActivity() {
                             verificationId = id
                             waitingForCode = true
                             code.visibility = View.VISIBLE
-                            (screen.getChildAt(7) as? Button)?.text = tr("Verify and sign in", "အတည်ပြုပြီး အကောင့်ဝင်ရန်")
+                            (screen.getChildAt(8) as? Button)?.text = tr("Verify and sign in", "အတည်ပြုပြီး အကောင့်ဝင်ရန်")
                             feedback.text = tr("OTP sent. Enter the code from SMS.", "SMS မှ OTP ကုဒ်ကို ထည့်ပါ။")
                         }
                     })
