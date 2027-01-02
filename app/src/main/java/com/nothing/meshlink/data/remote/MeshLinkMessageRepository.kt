@@ -126,7 +126,7 @@ class MeshLinkMessageRepository(
             return
         }
         db.collection("messages").document(messageId)
-            .update(mapOf(status to status, timestampField to FieldValue.serverTimestamp()))
+            .update(mapOf("status" to status, timestampField to FieldValue.serverTimestamp()))
             .addOnSuccessListener { onComplete(Result.success(Unit)) }
             .addOnFailureListener { onComplete(Result.failure(it)) }
     }
