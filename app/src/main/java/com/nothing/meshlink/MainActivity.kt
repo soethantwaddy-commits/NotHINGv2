@@ -260,6 +260,10 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         appResumed = true
+        if (com.nothing.meshlink.data.remote.FirebaseRuntime.isConfigured(this) &&
+            com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null) {
+            com.nothing.meshlink.data.remote.MeshLinkPresenceRepository().setOnline(true)
+        }
         if (btPeers.any { it.isConnected }) {
             flushOutbox()
             startBluetoothForegroundService(connectedNearbyName ?: "NotHING user")
@@ -285,6 +289,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         appResumed = false
+        if (com.nothing.meshlink.data.remote.FirebaseRuntime.isConfigured(this) &&
+            com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null) {
+            com.nothing.meshlink.data.remote.MeshLinkPresenceRepository().setOnline(false)
+        }
         reconnectHandler.removeCallbacksAndMessages(null)
         reconnectScheduled = false
         reconnectRunnable = null
@@ -347,7 +355,12 @@ class MainActivity : AppCompatActivity() {
             "radar" -> showRadar()
             "internet_account" -> showInternetAccount()
             "internet_profile" -> showInternetProfileSetup()
-            "internet_chat" -> showDashboard()
+            "internet_chat" -> {
+                val peer = prefs.getString("last_internet_peer_uid", null)
+                if (!peer.isNullOrBlank()) showInternetChat(peer,
+                    prefs.getString("last_internet_peer_name", "MeshLink user") ?: "MeshLink user")
+                else showContacts()
+            }
             else -> showDashboard()
         }
     }
@@ -1048,7 +1061,8 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(this@MainActivity, 22), 0, dp(this@MainActivity, 3))
         })
         content.addView(text(this, tr("Messages and people, wherever you are.", "ဘယ်နေရာမှာရှိရှိ မိတ်ဆွေများနှင့် ဆက်သွယ်ပါ။"), 12f, ThemeHelper.gray))
-        val online = com.nothing.meshlink.data.remote.FirebaseRuntime.isConfigured(this)
+        val firebaseConfigured = com.nothing.meshlink.data.remote.FirebaseRuntime.isConfigured(this)
+        val internetAvailable = hasValidatedInternet()
         val connectionCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(this@MainActivity, 14), dp(this@MainActivity, 13),
@@ -1063,15 +1077,17 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
         })
         connectionCard.addView(text(this,
-            if (online) tr("Firebase project detected", "Firebase Project တွေ့ရှိသည်")
-            else tr("Internet account setup required", "Internet အကောင့် စတင်သတ်မှတ်ရန် လိုအပ်သည်"),
+            if (internetAvailable && firebaseConfigured) tr("Internet connected • Firebase configured", "Internet ချိတ်ဆက်ပြီး • Firebase ပြင်ဆင်ပြီး")
+            else if (!internetAvailable) tr("No validated Internet connection", "အင်တာနက် ချိတ်ဆက်မှု မရသေးပါ")
+            else tr("Firebase setup required", "Firebase ပြင်ဆင်ရန် လိုအပ်သည်"),
             15f, ThemeHelper.textPrimary).apply {
             typeface = Typeface.DEFAULT_BOLD
             setPadding(0, dp(this@MainActivity, 5), 0, dp(this@MainActivity, 3))
         })
         connectionCard.addView(text(this,
-            if (online) tr("Internet messaging is ready for account sign-in.", "အကောင့်ဝင်ပြီး Internet စာပို့စနစ် အသုံးပြုနိုင်ပါပြီ။")
-            else tr("Add the project owner's google-services.json to enable phone OTP and cloud messaging.", "Phone OTP နှင့် Cloud Messaging ဖွင့်ရန် ပိုင်ရှင်၏ google-services.json ထည့်ရန်လိုသည်။"),
+            if (internetAvailable && firebaseConfigured) tr("Sign in to find people and send Internet messages.", "အကောင့်ဝင်ပြီး လူရှာကာ Internet မှ စာပို့နိုင်ပါသည်။")
+            else if (!internetAvailable) tr("Internet is unavailable. Nearby Bluetooth chat remains available.", "Internet မရသေးပါ။ အနီးအနား Bluetooth Chat ကို အသုံးပြုနိုင်ပါသည်။")
+            else tr("Firebase configuration is missing. Restore the owner's app configuration and rebuild.", "Firebase Configuration မရှိသေးပါ။ ပိုင်ရှင်၏ App Configuration ဖြင့် Build ပြန်လုပ်ပါ။"),
             11f, ThemeHelper.gray))
         content.addView(connectionCard, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(this@MainActivity, 16)
