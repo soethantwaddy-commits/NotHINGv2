@@ -621,8 +621,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun isAudioReceiver(device: BluetoothDevice): Boolean {
-        val major = try { device.bluetoothClass?.majorDeviceClass ?: 0 } catch (_: SecurityException) { 0 }
-        return major == 0x0400
+        val deviceClass = try { device.bluetoothClass?.deviceClass ?: 0 } catch (_: SecurityException) { 0 }
+        return deviceClass in setOf(0x0404, 0x0408, 0x0410, 0x0414, 0x0418, 0x041c, 0x0420, 0x0428)
     }
 
     private fun pairAudioReceiver(device: BluetoothDevice) {
