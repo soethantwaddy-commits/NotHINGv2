@@ -1320,7 +1320,7 @@ class MainActivity : AppCompatActivity() {
             ), 13f, ThemeHelper.textPrimary).apply {
                 setPadding(0, dp(this@MainActivity, 18), 0, dp(this@MainActivity, 12))
             })
-            screen.addView(btn(this, tr("Back to Home", "ပင်မသို့ပြန်ရန်")) { continueAfterInternetSignIn() }, params(this, 46))
+            screen.addView(btn(this, tr("Back to Home", "ပင်မသို့ပြန်ရန်")) { showDashboard() }, params(this, 46))
             screen.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
             addBottomNavigation(screen, "settings")
             setScreen(screen)
