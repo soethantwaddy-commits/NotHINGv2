@@ -39,6 +39,12 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
 import java.util.concurrent.Executors
 
+private data class RadarDevice(
+    val device: BluetoothDevice,
+    val rssi: Int,
+    val isMeshLink: Boolean
+)
+
 class MainActivity : AppCompatActivity() {
     val adapter: BluetoothAdapter? by lazy { (getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter }
     val uuid = UUID.fromString("fa87c0d0-afac-11de-8a39-0800200c9a66")
@@ -62,7 +68,7 @@ class MainActivity : AppCompatActivity() {
     private var radarUserScroll: ScrollView? = null
     @Volatile private var radarScanning = false
     private var connectedNearbyName: String? = null
-    private val nearbyDevices = linkedMapOf<String, BluetoothDevice>()
+    private val nearbyDevices = linkedMapOf<String, RadarDevice>()
     private val verifiedPeerNames = ConcurrentHashMap<String, String>()
     private val reconnectHandler = Handler(Looper.getMainLooper())
     @Volatile private var appResumed = false
@@ -73,18 +79,31 @@ class MainActivity : AppCompatActivity() {
     private var bondReceiver: BroadcastReceiver? = null
     private var outboxRetryRunnable: Runnable? = null
     private val nearbyBluetooth: NearbyBluetooth by lazy {
-        NearbyBluetooth(this, { device, _ ->
+        NearbyBluetooth(this, { device, rssi, isMeshLink ->
             runOnUiThread {
                 if (currentScreen == "home") {
-                    try { nearbyDevices[device.address] = device } catch (_: SecurityException) {}
+                    try {
+                        val address = device.address
+                        val previous = nearbyDevices[address]
+                        nearbyDevices[address] = RadarDevice(
+                            device,
+                            rssi,
+                            isMeshLink || (previous?.isMeshLink == true)
+                        )
+                    } catch (_: SecurityException) {}
                     radarView?.setState(
-                radarScanning,
-                btPeers.any { it.isConnected },
-                nearbyDevices.size,
-                connectedNearbyName ?: prefs.getString("last_peer_display_name", null)
-            )
+                        radarScanning,
+                        btPeers.any { it.isConnected },
+                        nearbyDevices.size,
+                        connectedNearbyName ?: prefs.getString("last_peer_display_name", null)
+                    )
                     renderNearbyUsers()
-                    radarStatus?.text = tr("${nearbyDevices.size} NotHING user(s) found", "NotHING အသုံးပြုသူ ${nearbyDevices.size} ဦး တွေ့ရှိသည်")
+                    val meshCount = nearbyDevices.values.count { it.isMeshLink }
+                    val ordinaryCount = nearbyDevices.size - meshCount
+                    radarStatus?.text = tr(
+                        "${meshCount} NotHING user(s) • ${ordinaryCount} other Bluetooth device(s)",
+                        "NotHING အသုံးပြုသူ ${meshCount} ဦး • အခြား Bluetooth ပစ္စည်း ${ordinaryCount} ခု"
+                    )
                 }
             }
         }, { message ->
@@ -361,6 +380,7 @@ class MainActivity : AppCompatActivity() {
         "Could not start radar scan" -> tr(message, "Radar ရှာဖွေမှု မစတင်နိုင်ပါ")
         "Radar paused • No users found" -> tr(message, "Radar ရပ်ထားသည် • အသုံးပြုသူ မတွေ့ပါ")
         "Searching for NotHING users…" -> tr(message, "NotHING အသုံးပြုသူများကို ရှာဖွေနေသည်…")
+        "Searching nearby Bluetooth devices…" -> tr(message, "အနီးအနား Bluetooth ပစ္စည်းများကို ရှာဖွေနေသည်…")
         else -> message
     }
 
@@ -409,7 +429,7 @@ class MainActivity : AppCompatActivity() {
         val canAdvertise = Build.VERSION.SDK_INT < 31 ||
             checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED
         radarStatus?.text = if (canAdvertise) {
-            tr("Searching for NotHING users…", "NotHING အသုံးပြုသူများကို ရှာဖွေနေသည်…")
+            tr("Searching nearby Bluetooth devices…", "အနီးအနား Bluetooth ပစ္စည်းများကို ရှာဖွေနေသည်…")
         } else {
             tr("Searching • This phone is not discoverable", "ရှာဖွေနေသည် • ဤဖုန်းကို အခြားသူများ မတွေ့နိုင်ပါ")
         }
@@ -439,7 +459,7 @@ class MainActivity : AppCompatActivity() {
         }
         radarView?.setState(false, btPeers.any { it.isConnected }, nearbyDevices.size)
         radarStatus?.text = if (nearbyDevices.isEmpty()) tr("Radar paused • No users found", "Radar ရပ်ထားသည် • အသုံးပြုသူ မတွေ့ပါ")
-            else tr("${nearbyDevices.size} NotHING user(s) found", "NotHING အသုံးပြုသူ ${nearbyDevices.size} ဦး တွေ့ရှိသည်")
+            else tr("${nearbyDevices.size} Bluetooth device(s) found", "Bluetooth ပစ္စည်း ${nearbyDevices.size} ခု တွေ့ရှိသည်")
     }
 
     private fun disconnectPeer() {
@@ -467,15 +487,81 @@ class MainActivity : AppCompatActivity() {
         status?.text = tr("Bluetooth disconnected", "Bluetooth ချိတ်ဆက်မှု ဖြုတ်ပြီး")
     }
 
+    private fun bluetoothCategory(device: BluetoothDevice): Pair<String, String> {
+        val bluetoothClass = try { device.bluetoothClass } catch (_: SecurityException) { null }
+        val major = bluetoothClass?.majorDeviceClass ?: 0
+        val deviceClass = bluetoothClass?.deviceClass ?: 0
+        return when (major) {
+            0x0200 -> "Phone" to "ဖုန်း"
+            0x0100 -> "Computer" to "ကွန်ပျူတာ"
+            0x0400 -> when (deviceClass) {
+                0x0404, 0x0408 -> "Headphones / Headset" to "နားကြပ်"
+                0x0414, 0x0418 -> "Speaker" to "စပီကာ"
+                0x0410 -> "Audio device" to "အသံပစ္စည်း"
+                else -> "Audio device" to "အသံပစ္စည်း"
+            }
+            0x0700 -> "Wearable" to "လက်ပတ်နာရီ / Wearable"
+            0x0500 -> "Peripheral" to "အပိုပစ္စည်း"
+            0x0600 -> "Imaging" to "ကင်မရာ / ပုံရိပ်ပစ္စည်း"
+            0x0800 -> "Toy" to "အရုပ်"
+            0x0900 -> "Health device" to "ကျန်းမာရေးပစ္စည်း"
+            0x0300 -> "Network device" to "ကွန်ရက်ပစ္စည်း"
+            else -> "Other Bluetooth device" to "အခြား Bluetooth ပစ္စည်း"
+        }
+    }
+
     private fun renderNearbyUsers() {
         val list = radarUsers ?: return
         list.removeAllViews()
         radarUserScroll?.visibility = if (nearbyDevices.isEmpty()) View.GONE else View.VISIBLE
-        nearbyDevices.values.forEach { device ->
-            list.addView(btn(this, tr("NotHING user  •  Connect", "NotHING အသုံးပြုသူ • ချိတ်ဆက်ရန်")) { connectNearbyDevice(device) },
-                LinearLayout.LayoutParams(-1, dp(this, 38)).apply {
-                    bottomMargin = dp(this@MainActivity, 3)
-                })
+        nearbyDevices.values.forEach { nearby ->
+            val device = nearby.device
+            val category = bluetoothCategory(device)
+            val name = try { device.name?.takeIf { it.isNotBlank() } } catch (_: SecurityException) { null }
+                ?: try { device.address } catch (_: SecurityException) { "Unknown device" }
+            val signal = if (nearby.rssi == Short.MIN_VALUE.toInt()) "Signal unavailable" else "${nearby.rssi} dBm"
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(this@MainActivity, 8), dp(this@MainActivity, 3),
+                    dp(this@MainActivity, 8), dp(this@MainActivity, 3))
+                background = GradientDrawable().apply {
+                    setColor(ThemeHelper.panel)
+                    cornerRadius = dp(this@MainActivity, 9).toFloat()
+                    setStroke(dp(this@MainActivity, 1), ThemeHelper.border)
+                }
+            }
+            val details = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            details.addView(text(this, name, 12f, ThemeHelper.textPrimary).apply {
+                gravity = Gravity.START
+                typeface = Typeface.DEFAULT_BOLD
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            val categoryLabel = if (prefs.getString("app_lang", "en-GB") == "my") category.second else category.first
+            val typeLabel = if (nearby.isMeshLink) {
+                tr("NotHING MeshLink user", "NotHING MeshLink အသုံးပြုသူ")
+            } else categoryLabel
+            details.addView(text(this, "$typeLabel  •  $signal", 10f, ThemeHelper.gray).apply {
+                gravity = Gravity.START
+                maxLines = 1
+            })
+            row.addView(details, LinearLayout.LayoutParams(0, -1, 1f))
+            if (nearby.isMeshLink) {
+                row.addView(btn(this, tr("Connect", "ချိတ်ဆက်ရန်")) {
+                    connectNearbyDevice(device)
+                }, LinearLayout.LayoutParams(dp(this, 82), dp(this, 34)))
+            } else {
+                row.addView(text(this, tr("Nearby", "အနီးအနား"), 9f, ThemeHelper.gray).apply {
+                    gravity = Gravity.CENTER
+                }, LinearLayout.LayoutParams(dp(this, 48), -1))
+            }
+            list.addView(row, LinearLayout.LayoutParams(-1, dp(this, 52)).apply {
+                bottomMargin = dp(this@MainActivity, 4)
+            })
         }
     }
 
