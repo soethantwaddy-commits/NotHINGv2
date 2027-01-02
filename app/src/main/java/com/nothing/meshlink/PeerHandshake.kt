@@ -2,6 +2,7 @@ package com.nothing.meshlink
 
 import android.content.Context
 import android.util.Base64
+import com.nothing.meshlink.core.mesh.MeshHelper
 import com.nothing.meshlink.core.security.MessageCrypto
 import java.util.UUID
 
