@@ -1103,6 +1103,68 @@ class MainActivity : AppCompatActivity() {
         setScreen(screen)
     }
 
+    fun showInternetProfileSetup() {
+        currentScreen = "internet_profile"
+        val screen = root(this)
+        screen.addView(text(this, tr("Create your MeshLink identity", "MeshLink ကိုယ်ပိုင်အကောင့် ဖန်တီးရန်"), 23f, ThemeHelper.textPrimary).apply {
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        screen.addView(text(this, tr("Choose a unique username. Your phone number stays private.", "မတူညီသော Username ရွေးပါ။ ဖုန်းနံပါတ်ကို အများမမြင်ရပါ။"), 12f, ThemeHelper.gray))
+        fun field(hintText: String, multiline: Boolean = false) = EditText(this).apply {
+            hint = hintText
+            setTextColor(ThemeHelper.textPrimary)
+            setHintTextColor(ThemeHelper.gray)
+            if (multiline) { minLines = 2; maxLines = 3 }
+            else setSingleLine(true)
+            background = GradientDrawable().apply {
+                setColor(ThemeHelper.panel)
+                cornerRadius = dp(this@MainActivity, 12).toFloat()
+                setStroke(dp(this@MainActivity, 1), ThemeHelper.border)
+            }
+            setPadding(dp(this@MainActivity, 12), dp(this@MainActivity, 8), dp(this@MainActivity, 12), dp(this@MainActivity, 8))
+        }
+        val username = field("@username")
+        val displayName = field(tr("Display name", "ပြသမည့်အမည်"))
+        val bio = field(tr("Bio (optional)", "ကိုယ်ရေးအကျဉ်း (မဖြစ်မနေမဟုတ်ပါ)"), true)
+        val feedback = text(this, "", 11f, ThemeHelper.gray)
+        listOf(username, displayName, bio).forEach { view ->
+            screen.addView(view, LinearLayout.LayoutParams(-1, if (view === bio) dp(this, 82) else dp(this, 48)).apply {
+                topMargin = dp(this@MainActivity, 10)
+            })
+        }
+        screen.addView(feedback, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(this@MainActivity, 8)
+        })
+        screen.addView(btn(this, tr("Create account", "အကောင့်ဖန်တီးမည်")) {
+            val name = displayName.text.toString().trim()
+            if (name.isBlank()) {
+                feedback.text = tr("Enter a display name.", "ပြသမည့်အမည် ထည့်ပါ။")
+            } else {
+                try {
+                    val repo = com.nothing.meshlink.data.remote.MeshLinkAccountRepository()
+                    feedback.text = tr("Saving your profile…", "ကိုယ်ရေးအချက်အလက် သိမ်းနေသည်…")
+                    repo.createProfile(username.text.toString(), name, bio.text.toString()) { result ->
+                        runOnUiThread {
+                            result.onSuccess {
+                                prefs.edit().putString("internet_username", username.text.toString().trim().removePrefix("@").lowercase())
+                                    .putString("profile_display_name", name).putString("profile_bio", bio.text.toString().trim()).apply()
+                                Toast.makeText(this, tr("MeshLink account created", "MeshLink အကောင့် ဖန်တီးပြီးပါပြီ"), Toast.LENGTH_SHORT).show()
+                                showDashboard()
+                            }.onFailure { error ->
+                                feedback.text = error.localizedMessage ?: tr("Could not create profile", "Profile ဖန်တီးမရပါ")
+                            }
+                        }
+                    }
+                } catch (error: Exception) {
+                    feedback.text = error.localizedMessage ?: tr("Check your username and try again.", "Username စစ်ဆေးပြီး ထပ်ကြိုးစားပါ။")
+                }
+            }
+        }, params(this, 46))
+        screen.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
+        addBottomNavigation(screen, "settings")
+        setScreen(screen)
+    }
+
     fun showInternetAccount() {
         currentScreen = "internet_account"
         val screen = root(this)
@@ -1117,7 +1179,7 @@ class MainActivity : AppCompatActivity() {
             ), 13f, ThemeHelper.textPrimary).apply {
                 setPadding(0, dp(this@MainActivity, 18), 0, dp(this@MainActivity, 12))
             })
-            screen.addView(btn(this, tr("Back to Home", "ပင်မသို့ပြန်ရန်")) { showDashboard() }, params(this, 46))
+            screen.addView(btn(this, tr("Back to Home", "ပင်မသို့ပြန်ရန်")) { showInternetProfileSetup() }, params(this, 46))
             screen.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
             addBottomNavigation(screen, "settings")
             setScreen(screen)
@@ -1166,7 +1228,7 @@ class MainActivity : AppCompatActivity() {
                                 .addOnSuccessListener {
                                     runOnUiThread {
                                         feedback.text = tr("Phone verified. Signed in.", "ဖုန်းအတည်ပြုပြီး အကောင့်ဝင်ပြီးပါပြီ။")
-                                        showDashboard()
+                                        showInternetProfileSetup()
                                     }
                                 }.addOnFailureListener { error ->
                                     runOnUiThread { feedback.text = error.localizedMessage ?: "Sign-in failed" }
@@ -1196,7 +1258,7 @@ class MainActivity : AppCompatActivity() {
                     com.google.firebase.auth.FirebaseAuth.getInstance().signInWithCredential(credential)
                         .addOnSuccessListener {
                             feedback.text = tr("Signed in successfully.", "အကောင့်ဝင်ပြီးပါပြီ။")
-                            showDashboard()
+                            showInternetProfileSetup()
                         }.addOnFailureListener { error ->
                             feedback.text = error.localizedMessage ?: tr("OTP verification failed", "OTP အတည်ပြုမှု မအောင်မြင်ပါ")
                         }
