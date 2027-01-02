@@ -1501,7 +1501,7 @@ class MainActivity : AppCompatActivity() {
         var waitingForCode = false
         screen.addView(phone, LinearLayout.LayoutParams(-1, dp(this, 48)).apply { topMargin = dp(this@MainActivity, 20) })
         screen.addView(code, LinearLayout.LayoutParams(-1, dp(this, 48)).apply { topMargin = dp(this@MainActivity, 8) })
-        screen.addView(feedback, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(this@MainActivity, 8) })
+
         screen.addView(btn(this, tr("Send OTP", "OTP ပို့ရန်")) {
             val repo = com.nothing.meshlink.data.remote.MeshLinkAccountRepository()
             if (!waitingForCode) {
