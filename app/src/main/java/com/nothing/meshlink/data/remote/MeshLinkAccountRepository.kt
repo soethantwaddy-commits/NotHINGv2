@@ -144,5 +144,16 @@ class MeshLinkAccountRepository(
             .addOnFailureListener { onComplete(Result.failure(it)) }
     }
 
+    fun signInWithGoogleIdToken(idToken: String, onComplete: (Result<Unit>) -> Unit) {
+        if (idToken.isBlank()) {
+            onComplete(Result.failure(IllegalArgumentException("Google ID token is missing.")))
+            return
+        }
+        val credential = com.google.firebase.auth.GoogleAuthProvider.getCredential(idToken, null)
+        auth.signInWithCredential(credential)
+            .addOnSuccessListener { onComplete(Result.success(Unit)) }
+            .addOnFailureListener { onComplete(Result.failure(it)) }
+    }
+
     fun signOut() = auth.signOut()
 }
