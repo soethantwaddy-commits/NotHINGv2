@@ -120,5 +120,29 @@ class MeshLinkAccountRepository(
             .addOnFailureListener { onComplete(Result.failure(it)) }
     }
 
+
+    fun loadCurrentProfile(onComplete: (Result<PublicUser?>) -> Unit) {
+        val uid = auth.currentUser?.uid
+        if (uid == null) {
+            onComplete(Result.failure(IllegalStateException("Authentication required.")))
+            return
+        }
+        db.collection("users").document(uid).get()
+            .addOnSuccessListener { profile ->
+                if (!profile.exists()) {
+                    onComplete(Result.success(null))
+                } else {
+                    onComplete(Result.success(PublicUser(
+                        uid = uid,
+                        username = profile.getString("username").orEmpty(),
+                        displayName = profile.getString("displayName").orEmpty(),
+                        bio = profile.getString("bio").orEmpty(),
+                        online = profile.getBoolean("online") == true
+                    )))
+                }
+            }
+            .addOnFailureListener { onComplete(Result.failure(it)) }
+    }
+
     fun signOut() = auth.signOut()
 }
